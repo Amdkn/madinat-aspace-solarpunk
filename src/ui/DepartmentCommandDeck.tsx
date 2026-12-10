@@ -3,6 +3,7 @@ import { MARKETPLACE_BLUEPRINTS, PORTAL_GAMES, SolarDepartment } from '../data/m
 import { solarpunkAudio } from '../audio/solarpunkAudio';
 import { useDeptStreams } from '../orchestrator/useOrchestrator';
 import { SimTag } from './SourceBadge';
+import { LiveDeck } from './live/LiveDeck';
 
 interface DepartmentCommandDeckProps {
   dept: SolarDepartment;
@@ -222,6 +223,9 @@ export const DepartmentCommandDeck: React.FC<DepartmentCommandDeckProps> = ({
         </div>
 
         {/* 3-COLUMN WORKSPACE BODY */}
+        {live ? (
+          <LiveDeck dept={dept} />
+        ) : (
         <div
           style={{
             display: 'grid',
@@ -523,6 +527,7 @@ export const DepartmentCommandDeck: React.FC<DepartmentCommandDeckProps> = ({
             </div>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

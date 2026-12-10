@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useOrchestrator, waitingAgentsOf } from '../orchestrator/useOrchestrator';
 import { SimTag } from './SourceBadge';
+import { LivePhone } from './live/LivePhone';
+import { LiveWorkstation } from './live/LiveWorkstation';
 import {
   Building2,
   Compass,
@@ -393,6 +395,8 @@ export const World3DHudOverlay: React.FC = () => {
   const timelapseSpeed = useWorldStore((s) => s.timelapseSpeed);
   const setTimelapseSpeed = useWorldStore((s) => s.setTimelapseSpeed);
   const ceoMessages = useWorldStore((s) => s.ceoMessages);
+  const orchSnap = useOrchestrator((s) => s.snapshot);
+  const orchLive = !!orchSnap && orchSnap.source !== 'simulated';
   const sendCeoPrompt = useWorldStore((s) => s.sendCeoPrompt);
 
   const [chatInput, setChatInput] = useState('');
@@ -877,7 +881,8 @@ export const World3DHudOverlay: React.FC = () => {
       )}
 
       {/* SMARTPHONE DYNAMIC ISLAND ([P] — CubeFarm CEO Chat + Radio Solarpunk + Time-Lapse 600x) */}
-      {phoneOpen && (
+      {phoneOpen && orchLive && <LivePhone />}
+      {phoneOpen && !orchLive && (
         <div
           style={{
             position: 'fixed',
@@ -1042,7 +1047,12 @@ export const World3DHudOverlay: React.FC = () => {
         </div>
       )}
       {/* INTERACTIVE AGENT & CEO WORKSTATION SCREEN MODAL ([E] / Click any screen!) */}
-      {inspectedWorkstation && (() => {
+      {inspectedWorkstation && orchLive && (() => {
+        const ws = inspectedWorkstation;
+        const agent = orchSnap?.agents.find((a) => a.id === ws.stream.id);
+        return agent ? <LiveWorkstation agent={agent} deptId={ws.deptId} /> : null;
+      })()}
+      {inspectedWorkstation && !orchLive && (() => {
         const ws = inspectedWorkstation;
         const shortName = ws.stream.agentName.split('//')[0].trim();
         const needsVisa = Boolean(ws.stream.needsHuman && !resolvedNeedsIds.includes(ws.stream.id));

@@ -1,7 +1,7 @@
 // Pure translation of Cubefarm's websocket events into Madinat's OrchestratorSnapshot. No I/O: the contract test
 // (scripts/contract-cubefarm.mjs) drives it against a real `cubefarm --demo`.
-import type { CfAgent, CfQa, CfRepo, CfServerEvent, CfSnapshot } from './cubefarmContract.ts';
-import type { MadinatAgent, MadinatFloor, OrchestratorSnapshot, WaitReason } from './port.ts';
+import type { CfAgent, CfHireRequest, CfMessage, CfQa, CfRepo, CfServerEvent, CfSnapshot } from './cubefarmContract.ts';
+import type { MadinatAgent, MadinatFloor, MadinatPull, OrchestratorSnapshot, WaitReason } from './port.ts';
 
 /** Cubefarm's state as last received, kept whole so patches can be folded in. */
 export interface CfState {
@@ -10,11 +10,15 @@ export interface CfState {
   agents: Map<string, CfAgent>;
   qa: Map<string, CfQa>;
   pendingHires: Set<string>;
+  requests: Map<string, CfHireRequest>;
+  messages: CfMessage[];
 }
 
 export function emptyCfState(): CfState {
-  return { demo: false, repos: new Map(), agents: new Map(), qa: new Map(), pendingHires: new Set() };
+  return { demo: false, repos: new Map(), agents: new Map(), qa: new Map(), pendingHires: new Set(), requests: new Map(), messages: [] };
 }
+
+const MAX_MESSAGES = 60;
 
 const qaKey = (repoId: string, pr: number) => `${repoId}#${pr}`;
 
@@ -25,6 +29,8 @@ export function fromSnapshot(s: CfSnapshot): CfState {
     agents: new Map(s.agents.map((a) => [a.id, a])),
     qa: new Map(s.qa.map((q) => [qaKey(q.repoId, q.prNumber), q])),
     pendingHires: new Set(s.requests.filter((r) => !r.status || r.status === 'pending').map((r) => r.id)),
+    requests: new Map(s.requests.map((r) => [r.id, r])),
+    messages: (s.messages ?? []).slice(-MAX_MESSAGES),
   };
 }
 
@@ -73,9 +79,15 @@ export function applyCfEvent(st: CfState, ev: CfServerEvent): boolean {
       return true;
     }
     case 'request': {
-      const r = (ev as { request: { id: string; status?: string } }).request;
+      const r = (ev as { request: CfHireRequest }).request;
+      st.requests.set(r.id, r);
       if (!r.status || r.status === 'pending') st.pendingHires.add(r.id);
       else st.pendingHires.delete(r.id);
+      return true;
+    }
+    case 'message': {
+      const m = (ev as { message: CfMessage }).message;
+      st.messages = [...st.messages.filter((x) => x.id !== m.id), m].slice(-MAX_MESSAGES);
       return true;
     }
     default:
@@ -116,6 +128,26 @@ export function toSnapshot(st: CfState, now = Date.now()): OrchestratorSnapshot 
       url: r.url,
       openIssues: r.issues.length,
       openPulls: r.pulls.filter((p) => p.state === 'OPEN').length,
+      autoAssign: r.autoAssign ?? false,
+      autoMerge: r.autoMerge ?? false,
+      mission: r.mission ?? r.summary ?? '',
+      issues: r.issues.map((i) => ({ number: i.number, title: i.title, url: i.url, labels: i.labels ?? [] })),
+      pulls: r.pulls.map((p): MadinatPull => {
+        const q = st.qa.get(qaKey(r.id, p.number));
+        return {
+          number: p.number,
+          title: p.title,
+          url: p.url,
+          state: p.state,
+          draft: p.isDraft ?? false,
+          checks: p.checks ?? 'none',
+          closesIssues: p.closesIssues ?? [],
+          qa: q
+            ? { status: q.status, round: q.round ?? 1, summary: q.summary ?? null, checks: (q.checks ?? []).map((c) => ({ name: c.name, result: c.result })), mergeNote: q.mergeNote ?? null }
+            : null,
+        };
+      }),
+      preview: r.preview ? { status: r.preview.status, port: r.preview.port, url: r.preview.url, ref: r.preview.ref } : null,
     }));
   const floorOf = new Map(floors.map((f) => [f.repoId, f.floor]));
   const agents: MadinatAgent[] = [...st.agents.values()].map((a) => ({
@@ -130,6 +162,23 @@ export function toSnapshot(st: CfState, now = Date.now()): OrchestratorSnapshot 
     costUsd: a.costUsd,
     cloud: a.host === 'box',
     waiting: waitOf(a, st),
+    repoId: a.repoId,
+    issueNumber: a.issueNumber,
+    terminal: a.terminal ?? false,
+    cli: a.cli ?? '',
+    model: a.model ?? '',
   }));
-  return { source: 'cubefarm', demo: st.demo, floors, agents, pendingHires: st.pendingHires.size, updatedAt: now };
+  const hireRequests = [...st.requests.values()]
+    .filter((r) => st.pendingHires.has(r.id))
+    .map((r) => ({ id: r.id, kind: r.kind ?? 'hire', repoId: r.repoId ?? '', name: r.name ?? '?', reason: r.reason ?? '', cli: r.cli ?? '', model: r.model ?? '', host: r.host ?? '' }));
+  return {
+    source: 'cubefarm',
+    demo: st.demo,
+    floors,
+    agents,
+    pendingHires: st.pendingHires.size,
+    hireRequests,
+    messages: st.messages.map((m) => ({ id: m.id, from: m.from, text: m.text, at: m.at })),
+    updatedAt: now,
+  };
 }

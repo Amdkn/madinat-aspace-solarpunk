@@ -23,6 +23,50 @@ export interface MadinatAgent {
   costUsd: number;
   cloud: boolean;
   waiting: { reason: WaitReason; since: number } | null;
+  repoId: string;
+  issueNumber: number | null;
+  /** The orchestrator streams this agent's real terminal (Cubefarm /ws/term). */
+  terminal: boolean;
+  cli: string;
+  model: string;
+}
+
+export interface MadinatIssue {
+  number: number;
+  title: string;
+  url: string;
+  labels: string[];
+}
+
+export type QaVerdict = 'queued' | 'testing' | 'passed' | 'failed' | 'fixing' | 'needs-human';
+
+export interface MadinatPull {
+  number: number;
+  title: string;
+  url: string;
+  state: 'OPEN' | 'CLOSED' | 'MERGED';
+  draft: boolean;
+  checks: string;
+  closesIssues: number[];
+  qa: { status: QaVerdict; round: number; summary: string | null; checks: { name: string; result: string }[]; mergeNote: string | null } | null;
+}
+
+export interface MadinatMessage {
+  id: number;
+  from: 'ceo' | 'manager' | 'office';
+  text: string;
+  at: number;
+}
+
+export interface MadinatHireRequest {
+  id: string;
+  kind: 'hire' | 'let-go';
+  repoId: string;
+  name: string;
+  reason: string;
+  cli: string;
+  model: string;
+  host: string;
 }
 
 /** One floor of the orchestrator = one repository = one pavillon. */
@@ -33,6 +77,12 @@ export interface MadinatFloor {
   url: string;
   openIssues: number;
   openPulls: number;
+  autoAssign: boolean;
+  autoMerge: boolean;
+  mission: string;
+  issues: MadinatIssue[];
+  pulls: MadinatPull[];
+  preview: { status: string; port: number; url: string | null; ref: string | null } | null;
 }
 
 export interface OrchestratorSnapshot {
@@ -42,6 +92,8 @@ export interface OrchestratorSnapshot {
   agents: MadinatAgent[];
   /** Hire requests waiting in the lobby. */
   pendingHires: number;
+  hireRequests: MadinatHireRequest[];
+  messages: MadinatMessage[];
   updatedAt: number;
 }
 

@@ -287,6 +287,13 @@ const server = http.createServer(async (req, res) => {
       if (!CUBEFARM) return send(res, 503, { error: 'aucun Cubefarm branché (CUBEFARM_URL)' });
       return handleCommand(req, res, CUBEFARM, p.slice(3), url.search, 'cubefarm');
     }
+    if (p.startsWith('/preview/')) {
+      // Cubefarm's preview gateway keeps its own paths (its service worker is scoped to /preview/).
+      if (!CUBEFARM) return send(res, 503, { error: 'aucun Cubefarm branché' });
+      if (!authed(req)) return send(res, 401, 'connexion requise');
+      const body = req.method === 'GET' || req.method === 'HEAD' ? null : await readBody(req, 32 << 20);
+      return proxyHttp(req, res, CUBEFARM, p, url.search, body);
+    }
     if (p.startsWith('/ao/')) {
       if (!AGENT_OFFICE) return send(res, 503, { error: 'aucun Agent Office branché (AGENT_OFFICE_URL)' });
       const body = req.method === 'GET' || req.method === 'HEAD' ? null : await readBody(req);
@@ -354,6 +361,7 @@ server.on('upgrade', (req, socket, head) => {
   if (!authed(req)) return void socket.destroy();
   if (p === '/presence') return presenceWss.handleUpgrade(req, socket, head, (ws) => presenceWss.emit('connection', ws, req));
   if (p.startsWith('/cf/') && CUBEFARM) return proxyUpgrade(req, socket, head, CUBEFARM, req.url.slice(3));
+  if (p.startsWith('/preview/') && CUBEFARM) return proxyUpgrade(req, socket, head, CUBEFARM, req.url);
   if (p.startsWith('/ao/') && AGENT_OFFICE) return proxyUpgrade(req, socket, head, AGENT_OFFICE, req.url.slice(3));
   socket.destroy();
 });

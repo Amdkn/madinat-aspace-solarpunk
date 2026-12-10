@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { MADINAT_FONT } from '../data/fonts';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls, Text, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
@@ -85,7 +86,7 @@ const PortalAnimatedArtefacts: React.FC<{ id: string; accent: string }> = ({ id,
         <icosahedronGeometry args={[3.2, 1]} />
         <meshStandardMaterial color="#fde68a" metalness={0.85} roughness={0.15} wireframe={id === 'bayt-astronomy'} />
       </mesh>
-      <Text position={[0, 9.2, 0]} fontSize={0.9} color="#ffffff" anchorX="center">
+      <Text font={MADINAT_FONT} position={[0, 9.2, 0]} fontSize={0.9} color="#ffffff" anchorX="center">
         {id.toUpperCase()} · SANDBOX 3D LIVE
       </Text>
     </group>
@@ -182,7 +183,7 @@ export const GlbMasterpieceInspectorView: React.FC = () => {
         <directionalLight position={[90, 120, 70]} intensity={2.2} color="#fde68a" castShadow />
         <React.Suspense
           fallback={
-            <Text position={[0, 0, 0]} fontSize={4} color="#d97706">
+            <Text font={MADINAT_FONT} position={[0, 0, 0]} fontSize={4} color="#d97706">
               Chargement des 1,45M triangles du fichier .GLB...
             </Text>
           }

@@ -10,6 +10,7 @@ import { GlbMasterpieceInspectorView, PortalMiniWorldCanvas } from './world/Port
 import { CompanionFlatInterfaces, TopTrimodalBar, World3DHudOverlay } from './ui/HudAndInterfaces';
 import { PostEffects } from './world/PostEffects';
 import { SourceBadge } from './ui/SourceBadge';
+import { agentToStream, useOrchestrator } from './orchestrator/useOrchestrator';
 import { isTextInputFocused, LIVE_WORLD_TELEMETRY } from './world/worldLayout';
 
 const CircadianAtmosphere: React.FC = () => {
@@ -97,6 +98,12 @@ export const App: React.FC = () => {
       openDept: (id: string | null) => useWorldStore.getState().openDepartment(id),
       enterPortal: (id: string | null) => useWorldStore.getState().enterPortal(id),
       teleport: (pos: [number, number, number]) => useWorldStore.getState().teleportTo(pos),
+      inspectAgent: (id: string, deptId: string | null = null) => {
+        const a = useOrchestrator.getState().snapshot?.agents.find((x) => x.id === id);
+        if (a) useWorldStore.getState().inspectWorkstation({ stream: agentToStream(a), deptId });
+      },
+      setPhone: (v: boolean) => useWorldStore.getState().setPhoneOpen(v),
+      orchestrator: () => useOrchestrator.getState(),
       setTimelapse: (s: 0 | 60 | 600) => useWorldStore.getState().setTimelapseSpeed(s),
       setSunPreset: (p: 'dawn' | 'noon' | 'golden' | 'sanctuaryNight') => {
         useWorldStore.getState().setSunPreset(p);

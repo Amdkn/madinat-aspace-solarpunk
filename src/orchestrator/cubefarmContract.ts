@@ -6,6 +6,28 @@ export interface CfPull {
   title: string;
   url: string;
   state: 'OPEN' | 'CLOSED' | 'MERGED';
+  isDraft?: boolean;
+  checks?: 'pending' | 'passing' | 'failing' | 'none';
+  mergeState?: string;
+  closesIssues?: number[];
+  mergedAt?: string | null;
+  additions?: number;
+  deletions?: number;
+}
+
+export interface CfIssue {
+  number: number;
+  title: string;
+  url: string;
+  labels: string[];
+}
+
+export interface CfPreview {
+  status: string;
+  port: number;
+  url: string | null;
+  ref: string | null;
+  pr: number | null;
 }
 
 export interface CfRepo {
@@ -14,8 +36,13 @@ export interface CfRepo {
   description: string;
   url: string;
   floor: number;
-  issues: unknown[];
+  autoAssign?: boolean;
+  autoMerge?: boolean;
+  mission?: string;
+  summary?: string;
+  issues: CfIssue[];
   pulls: CfPull[];
+  preview?: CfPreview;
 }
 
 export interface CfAgent {
@@ -35,6 +62,9 @@ export interface CfAgent {
   host?: 'local' | 'box';
   needsSignIn?: boolean;
   lastError: string | null;
+  terminal?: boolean;
+  cli?: string;
+  model?: string;
 }
 
 export interface CfQa {
@@ -42,11 +72,31 @@ export interface CfQa {
   prNumber: number;
   status: 'queued' | 'testing' | 'passed' | 'failed' | 'fixing' | 'needs-human';
   devAgentId: string | null;
+  qaAgentId?: string | null;
+  round?: number;
+  summary?: string | null;
+  checks?: { name: string; result: 'pass' | 'fail' | 'skip'; details: string }[];
+  mergeNote?: string | null;
   updatedAt: number;
+}
+
+export interface CfMessage {
+  id: number;
+  from: 'ceo' | 'manager' | 'office';
+  text: string;
+  at: number;
+  requestId?: string;
 }
 
 export interface CfHireRequest {
   id: string;
+  kind?: 'hire' | 'let-go';
+  repoId?: string;
+  name?: string;
+  reason?: string;
+  cli?: string;
+  model?: string;
+  host?: string;
   status?: string;
 }
 
@@ -56,6 +106,7 @@ export interface CfSnapshot {
   agents: CfAgent[];
   qa: CfQa[];
   requests: CfHireRequest[];
+  messages?: CfMessage[];
 }
 
 export type CfServerEvent =
@@ -69,4 +120,5 @@ export type CfServerEvent =
   | { type: 'qa'; qa: CfQa }
   | { type: 'qaRemoved'; repoId: string; prNumber: number }
   | { type: 'request'; request: CfHireRequest }
+  | { type: 'message'; message: CfMessage }
   | { type: string; [k: string]: unknown };

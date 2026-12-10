@@ -40,6 +40,8 @@ function cloneState(st) {
     agents: new Map([...st.agents].map(([k, v]) => [k, { ...v }])),
     qa: new Map([...st.qa].map(([k, v]) => [k, { ...v }])),
     pendingHires: new Set(st.pendingHires),
+    requests: new Map(st.requests),
+    messages: st.messages,
   };
 }
 

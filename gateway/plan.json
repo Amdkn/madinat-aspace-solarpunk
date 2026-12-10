@@ -29,37 +29,37 @@
    "id": "S1.1",
    "phase": "P1",
    "week": 9,
-   "done": false
+   "done": true
   },
   {
    "id": "S1.2",
    "phase": "P1",
    "week": 9,
-   "done": false
+   "done": true
   },
   {
    "id": "S1.3",
    "phase": "P1",
    "week": 9,
-   "done": false
+   "done": true
   },
   {
    "id": "S1.4",
    "phase": "P1",
    "week": 10,
-   "done": false
+   "done": true
   },
   {
    "id": "S1.5",
    "phase": "P1",
    "week": 10,
-   "done": false
+   "done": true
   },
   {
    "id": "S1.6",
    "phase": "P1",
    "week": 10,
-   "done": false
+   "done": true
   },
   {
    "id": "S2.1",
