@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Outlines, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { DepartmentStream, PORTAL_GAMES, SOLAR_DEPARTMENTS, SolarDepartment } from '../data/madinatOntology';
+import { useDeptStreams } from '../orchestrator/useOrchestrator';
 import { useWorldStore } from '../store/useWorldStore';
 import { solarpunkAudio } from '../audio/solarpunkAudio';
 import { ArticulatedCharacter } from './ArticulatedCharacter';
@@ -192,15 +193,18 @@ const InteriorStudioRoom: React.FC<{ deptId: string }> = ({ deptId }) => {
   useEffect(() => () => parquetTex.dispose(), [parquetTex]);
   const roster = DEPT_STUDIO_ROSTER[dept.id] ?? DEPT_STUDIO_ROSTER.rd;
 
+  const { streams: deptStreams, live } = useDeptStreams(dept);
   const seats = useMemo(() => {
-    const list: DepartmentStream[] = [...dept.streams, ...roster.extraStreams].slice(0, 6);
-    return INTERIOR_SEAT_LAYOUT.map((c, idx) => ({
+    // Live: one pupitre per real agent of the floor, empty desks stay empty. Simulated: the ontology's roster.
+    const list: DepartmentStream[] = live ? deptStreams.slice(0, INTERIOR_SEAT_LAYOUT.length) : [...deptStreams, ...roster.extraStreams].slice(0, 6);
+    if (list.length === 0) return [];
+    return INTERIOR_SEAT_LAYOUT.slice(0, live ? list.length : INTERIOR_SEAT_LAYOUT.length).map((c, idx) => ({
       stream: list[idx % list.length],
       pos: c.pos,
       rotY: c.rotY,
       skin: c.skin,
     }));
-  }, [dept.streams, roster.extraStreams]);
+  }, [deptStreams, live, roster.extraStreams]);
 
   const props = useMemo(() => {
     const sofa = cloneAndPaintPiece(loungeScene, 'sofa', LOUNGE_PALETTE, { Sofa: toonMat(dept.color) });
@@ -545,7 +549,11 @@ const InteriorPlayerController: React.FC<{ deptId: string }> = ({ deptId }) => {
 
   const dept = SOLAR_DEPARTMENTS.find((d) => d.id === deptId) ?? SOLAR_DEPARTMENTS[6];
   const roster = DEPT_STUDIO_ROSTER[dept.id] ?? DEPT_STUDIO_ROSTER.rd;
-  const combinedStreams = useMemo(() => [...dept.streams, ...roster.extraStreams].slice(0, 6), [dept.streams, roster.extraStreams]);
+  const { streams: deptStreams, live } = useDeptStreams(dept);
+  const combinedStreams = useMemo(
+    () => (live ? deptStreams.slice(0, 6) : [...deptStreams, ...roster.extraStreams].slice(0, 6)),
+    [deptStreams, live, roster.extraStreams],
+  );
 
   useEffect(() => {
     posRef.current.set(0, 0, 4.25);

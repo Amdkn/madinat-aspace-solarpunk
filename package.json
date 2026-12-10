@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "gateway": "node --experimental-strip-types --no-warnings gateway/server.mjs",
+    "test": "node --experimental-strip-types --no-warnings --test gateway/*.test.mjs",
+    "contract:cubefarm": "node --experimental-strip-types --no-warnings scripts/contract-cubefarm.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^9.121.4",
@@ -17,6 +20,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "three": "^0.172.0",
+    "ws": "^8.23.2",
     "zustand": "^5.0.3"
   },
   "devDependencies": {

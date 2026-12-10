@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useOrchestrator, waitingAgentsOf } from '../orchestrator/useOrchestrator';
+import { SimTag } from './SourceBadge';
 import {
   Building2,
   Compass,
@@ -100,10 +102,14 @@ export const TopTrimodalBar: React.FC = () => {
   const jumpToNextAgentNeedingYou = useWorldStore((s) => s.jumpToNextAgentNeedingYou);
   const resolvedNeedsIds = useWorldStore((s) => s.resolvedNeedsIds);
 
-  const pendingCount = SOLAR_DEPARTMENTS.reduce(
-    (acc, d) => acc + d.streams.filter((st) => st.needsHuman && !resolvedNeedsIds.includes(st.id)).length,
-    0,
-  );
+  const orchSnapshot = useOrchestrator((s) => s.snapshot);
+  const pendingCount =
+    orchSnapshot && orchSnapshot.source !== 'simulated'
+      ? waitingAgentsOf(orchSnapshot).length
+      : SOLAR_DEPARTMENTS.reduce(
+          (acc, d) => acc + d.streams.filter((st) => st.needsHuman && !resolvedNeedsIds.includes(st.id)).length,
+          0,
+        );
 
   return (
     <div
@@ -224,12 +230,23 @@ export const TopTrimodalBar: React.FC = () => {
           </button>
         )}
 
-        <div className="font-mono-tech" style={{ fontSize: 11, color: '#5eead4', fontWeight: 600, whiteSpace: 'nowrap' }}>
-          {Math.round(opsPerSecTotal / 1000)}k ops/s
-        </div>
-        <div className="font-mono-tech" style={{ fontSize: 11, color: '#fde68a', fontWeight: 700, whiteSpace: 'nowrap' }}>
-          {Math.round(treasuryEur / 1000)}k €
-        </div>
+        {orchSnapshot && orchSnapshot.source !== 'simulated' ? (
+          <div className="font-mono-tech" data-testid="live-kpis" style={{ fontSize: 11, color: '#5eead4', fontWeight: 600, whiteSpace: 'nowrap' }}>
+            {orchSnapshot.agents.filter((a) => a.status === 'working').length} au travail ·{' '}
+            {orchSnapshot.floors.reduce((n, f) => n + f.openPulls, 0)} PR ·{' '}
+            <span style={{ color: '#fde68a' }}>${orchSnapshot.agents.reduce((n, a) => n + a.costUsd, 0).toFixed(2)}</span>
+          </div>
+        ) : (
+          <>
+            <div className="font-mono-tech" style={{ fontSize: 11, color: '#5eead4', fontWeight: 600, whiteSpace: 'nowrap' }}>
+              {Math.round(opsPerSecTotal / 1000)}k ops/s
+              <SimTag />
+            </div>
+            <div className="font-mono-tech" style={{ fontSize: 11, color: '#fde68a', fontWeight: 700, whiteSpace: 'nowrap' }}>
+              {Math.round(treasuryEur / 1000)}k €
+            </div>
+          </>
+        )}
         <div title="Indice d'Harmonie Solarpunk" style={{ color: '#fbbf24', fontSize: 11.5, letterSpacing: 1, whiteSpace: 'nowrap' }}>
           {'★'.repeat(harmonyStars)}
           <span style={{ opacity: 0.25 }}>{'★'.repeat(5 - harmonyStars)}</span>

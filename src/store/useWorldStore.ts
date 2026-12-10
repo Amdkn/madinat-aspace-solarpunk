@@ -8,6 +8,7 @@ import {
 } from '../data/madinatOntology';
 import { resolveExteriorCollisions } from '../world/CollisionEngine';
 import { LIVE_WORLD_TELEMETRY, WORLD_LAYOUT } from '../world/worldLayout';
+import { deptForFloor, useOrchestrator, waitingAgentsOf } from '../orchestrator/useOrchestrator';
 
 export type InterfaceMode = 'world3d' | 'garden' | 'desktop' | 'glbInspector';
 export type LocomotionMode = 'onFoot' | 'car' | 'boat' | 'evtol' | 'parachute' | 'tram';
@@ -471,6 +472,20 @@ export const useWorldStore = create<WorldState>((set, get) => ({
 
   jumpToNextAgentNeedingYou: () => {
     const s = get();
+    const orch = useOrchestrator.getState();
+    if (orch.source !== 'simulated' && orch.snapshot) {
+      // Live (F-04): the real agent that has waited longest, in the pavillon of its floor.
+      const next = waitingAgentsOf(orch.snapshot).find((a) => a.floor != null && deptForFloor(a.floor));
+      if (!next) {
+        s.teleportTo([0, 8.68, 4], 'Aucun agent réel ne t’attend. Retour à l’Observatoire du Dôme.');
+        return;
+      }
+      const dept = deptForFloor(next.floor!)!;
+      const rad = (dept.angleDeg * Math.PI) / 180;
+      s.teleportTo([Math.cos(rad) * 96, 0.35, -Math.sin(rad) * 96], `[N] ${next.name} t’attend : ${next.task} (${dept.name})`);
+      set({ activeDepartmentId: dept.id });
+      return;
+    }
     for (const dept of SOLAR_DEPARTMENTS) {
       const pending = dept.streams.find((st) => st.needsHuman && !s.resolvedNeedsIds.includes(st.id));
       if (pending) {

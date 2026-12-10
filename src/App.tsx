@@ -9,6 +9,7 @@ import { DedicatedPavilionInterior } from './world/DedicatedPavilionInterior';
 import { GlbMasterpieceInspectorView, PortalMiniWorldCanvas } from './world/PortalMiniWorld';
 import { CompanionFlatInterfaces, TopTrimodalBar, World3DHudOverlay } from './ui/HudAndInterfaces';
 import { PostEffects } from './world/PostEffects';
+import { SourceBadge } from './ui/SourceBadge';
 import { isTextInputFocused, LIVE_WORLD_TELEMETRY } from './world/worldLayout';
 
 const CircadianAtmosphere: React.FC = () => {
@@ -132,6 +133,7 @@ export const App: React.FC = () => {
   return (
     <div style={{ width: '100vw', height: '100vh', position: 'relative' }}>
       <TopTrimodalBar />
+      <SourceBadge />
 
       {interfaceMode === 'garden' && <CompanionFlatInterfaces mode="garden" />}
       {interfaceMode === 'desktop' && <CompanionFlatInterfaces mode="desktop" />}

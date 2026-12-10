@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { MARKETPLACE_BLUEPRINTS, PORTAL_GAMES, SolarDepartment } from '../data/madinatOntology';
 import { solarpunkAudio } from '../audio/solarpunkAudio';
+import { useDeptStreams } from '../orchestrator/useOrchestrator';
+import { SimTag } from './SourceBadge';
 
 interface DepartmentCommandDeckProps {
   dept: SolarDepartment;
@@ -51,7 +53,8 @@ export const DepartmentCommandDeck: React.FC<DepartmentCommandDeckProps> = ({
   onEnterPortal,
   onNotify,
 }) => {
-  const [selectedAgentId, setSelectedAgentId] = useState<string>(dept.streams[0]?.id ?? '');
+  const { streams, live } = useDeptStreams(dept);
+  const [selectedAgentId, setSelectedAgentId] = useState<string>(streams[0]?.id ?? '');
   const [orderText, setOrderText] = useState('');
   const [termLines, setTermLines] = useState<string[]>([
     `● BOOT KERNEL ${dept.code} (${dept.bridgePillar}) · BRIDGE 11ms OK`,
@@ -62,7 +65,7 @@ export const DepartmentCommandDeck: React.FC<DepartmentCommandDeckProps> = ({
   const [sealCount, setSealCount] = useState(1);
 
   useEffect(() => {
-    setSelectedAgentId(dept.streams[0]?.id ?? '');
+    setSelectedAgentId(streams[0]?.id ?? '');
     setTermLines([
       `● BOOT KERNEL ${dept.code} (${dept.bridgePillar}) · BRIDGE 11ms OK`,
       `❯ ${dept.terminalLine}`,
@@ -75,7 +78,7 @@ export const DepartmentCommandDeck: React.FC<DepartmentCommandDeckProps> = ({
     e.preventDefault();
     const cmd = orderText.trim();
     if (!cmd) return;
-    const agent = dept.streams.find((s) => s.id === selectedAgentId) ?? dept.streams[0];
+    const agent = streams.find((s) => s.id === selectedAgentId) ?? streams[0];
     const shortAgent = agent?.agentName.split('//')[0].trim() ?? 'Holon';
     solarpunkAudio.playChime(true);
     setTermLines((prev) => [
@@ -94,7 +97,7 @@ export const DepartmentCommandDeck: React.FC<DepartmentCommandDeckProps> = ({
     );
   };
 
-  const selectedStream = dept.streams.find((s) => s.id === selectedAgentId) ?? dept.streams[0];
+  const selectedStream = streams.find((s) => s.id === selectedAgentId) ?? streams[0];
   const insideThisStudio = enteredDepartmentId === dept.id;
 
   return (
@@ -154,8 +157,9 @@ export const DepartmentCommandDeck: React.FC<DepartmentCommandDeckProps> = ({
                   whiteSpace: 'nowrap',
                 }}
               >
-                {dept.opsPerSec}
+                {live ? `${streams.length} agents réels sur l’étage ${dept.sectorIndex + 1}` : dept.opsPerSec}
               </span>
+              {!live && <SimTag />}
               <span style={{ color: '#fde68a', whiteSpace: 'nowrap' }}>{dept.efficiencyDelta}</span>
             </div>
             <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 4, color: '#f8fafc' }}>{dept.name}</h2>
@@ -233,7 +237,7 @@ export const DepartmentCommandDeck: React.FC<DepartmentCommandDeckProps> = ({
               1 · SQUAD HOLONS & TERMINAL PTY LIVE
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {dept.streams.map((st) => {
+              {streams.map((st) => {
                 const pending = Boolean(st.needsHuman && !resolvedNeedsIds.includes(st.id));
                 const active = selectedStream?.id === st.id;
                 return (
