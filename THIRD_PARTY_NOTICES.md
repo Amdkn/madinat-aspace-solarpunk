@@ -1,0 +1,42 @@
+# Third-party notices
+
+## Agent Office — MIT License
+
+Les modèles suivants de `public/models/` sont des copies à l'identique (même empreinte SHA-1) de fichiers
+d'[Agent Office](https://github.com/AgentSystemLabs/agent-office) (`src/client/models/`), générés là-bas par les
+scripts Blender de `blender/scripts/` :
+
+| Fichier | SHA-1 (12 premiers) |
+| --- | --- |
+| `desk_props.glb` | `4394146f47f6` |
+| `dog-shiba.glb` | `875308bf3b8a` |
+| `kitchen.glb` | `720f38b4eb0f` |
+| `lounge.glb` | `5caa33040834` |
+| `plants.glb` | `56c1021e62da` |
+
+```
+MIT License
+
+Copyright (c) 2026 AgentSystemLabs
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+Les autres modèles (`bayt_dome`, `gate_and_bridge`, `solar_ring_arc`, `vehicles_and_flora`, `villa_and_souk`) sont
+propres à ce dépôt (`blender/build_city_kit.py`).
