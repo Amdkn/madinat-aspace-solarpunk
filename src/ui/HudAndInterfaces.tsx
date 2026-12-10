@@ -4,6 +4,7 @@ import { SimTag } from './SourceBadge';
 import { LivePhone } from './live/LivePhone';
 import { LiveWorkstation } from './live/LiveWorkstation';
 import { SoukCatalogue } from './live/SoukCatalogue';
+import { ArchitectToIssue } from './live/ArchitectToIssue';
 import { GuardChips, MissionControl, openMission } from './live/MissionControl';
 import {
   Building2,
@@ -796,6 +797,7 @@ export const World3DHudOverlay: React.FC = () => {
             <Mic size={15} />
             {listeningVoice ? 'Écoute en cours... Parle !' : 'Commande Vocale Architecte ("Fontaine", "Pavillon"...)'}
           </button>
+          <ArchitectToIssue />
         </div>
       )}
 

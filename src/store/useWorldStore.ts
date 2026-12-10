@@ -106,6 +106,7 @@ interface WorldState {
   enteredDepartmentId: string | null;
   soukModalOpen: boolean;
   missionOpen: boolean;
+  portalMenuOpen: boolean;
   phoneOpen: boolean;
   builderOpen: boolean;
   activePortalId: string | null;
@@ -120,6 +121,7 @@ interface WorldState {
   enterDepartmentBuilding: (id: string | null) => void;
   setSoukModalOpen: (v: boolean) => void;
   setMissionOpen: (v: boolean) => void;
+  setPortalMenuOpen: (v: boolean) => void;
   setPhoneOpen: (v: boolean) => void;
   setBuilderOpen: (v: boolean) => void;
   enterPortal: (portalId: string | null) => void;
@@ -538,6 +540,7 @@ export const useWorldStore = create<WorldState>((set, get) => ({
   enteredDepartmentId: null,
   soukModalOpen: false,
   missionOpen: false,
+  portalMenuOpen: false,
   phoneOpen: false,
   builderOpen: false,
   activePortalId: null,
@@ -567,11 +570,13 @@ export const useWorldStore = create<WorldState>((set, get) => ({
     }),
   setSoukModalOpen: (v) => set({ soukModalOpen: v }),
   setMissionOpen: (v) => set({ missionOpen: v }),
+  setPortalMenuOpen: (v) => set({ portalMenuOpen: v }),
   setPhoneOpen: (v) => set({ phoneOpen: v }),
   setBuilderOpen: (v) => set({ builderOpen: v }),
   enterPortal: (portalId) =>
     set({
       activePortalId: portalId,
+      portalMenuOpen: false,
       activeDepartmentId: null,
       inspectedWorkstation: null,
       toastMessage: portalId

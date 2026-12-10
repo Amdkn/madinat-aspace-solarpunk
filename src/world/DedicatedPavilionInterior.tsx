@@ -7,6 +7,17 @@ import { useDeptStreams } from '../orchestrator/useOrchestrator';
 import { useWorldStore } from '../store/useWorldStore';
 import { solarpunkAudio } from '../audio/solarpunkAudio';
 import { ArticulatedCharacter } from './ArticulatedCharacter';
+
+/** A live agent with nothing to do (idle, or done and not waiting for you) leaves its desk for the café. */
+const isAway = (s: DepartmentStream) => !s.needsHuman && (s.statusLabel === 'IDLE' || s.statusLabel === 'DONE');
+const CAFE_SPOTS: { pos: [number, number, number]; rotY: number }[] = [
+  { pos: [5.9, 0, 2.7], rotY: Math.PI / 2 },
+  { pos: [5.9, 0, 4.0], rotY: Math.PI / 2 },
+  { pos: [5.9, 0, 5.3], rotY: Math.PI / 2 },
+  { pos: [4.8, 0, 3.3], rotY: Math.PI / 2.4 },
+  { pos: [4.8, 0, 4.7], rotY: Math.PI / 1.7 },
+  { pos: [6.6, 0, 1.6], rotY: Math.PI },
+];
 import { PostEffects } from './PostEffects';
 import {
   buildWorldTriangleGrid,
@@ -305,8 +316,23 @@ const InteriorStudioRoom: React.FC<{ deptId: string }> = ({ deptId }) => {
           needsHuman={Boolean(s.stream.needsHuman && !resolvedNeedsIds.includes(s.stream.id))}
           phaseOffset={idx * 1.37}
           skinColor={s.skin}
+          away={live && isAway(s.stream)}
         />
       ))}
+
+      {/* Café (S3.5): the floor's real idle agents wait for work by the kitchenette */}
+      {live &&
+        seats
+          .filter((s) => isAway(s.stream))
+          .map((s, i) => {
+            const spot = CAFE_SPOTS[i % CAFE_SPOTS.length];
+            return (
+              <group key={`cafe-${s.stream.id}`} position={spot.pos} rotation={[0, spot.rotY, 0]} userData={{ cafeAgent: s.stream.agentName }}>
+                <ArticulatedCharacter tunicColor={dept.color} accentColor="#e0aa42" skinColor={s.skin} mode="idle" phaseOffset={i * 0.9} />
+                <PillBillboardTag position={[0, 2.05, 0]} title={`☕ ${s.stream.agentName}`} subtitle={s.stream.statusLabel} accentColor="#f59e0b" width={1.3} minDist={2.5} />
+              </group>
+            );
+          })}
 
       {/* Central North Executive Command Lectern (Raised pill at y=2.58 for zero overlap!) */}
       <group position={[0, 0, -4.75]}>

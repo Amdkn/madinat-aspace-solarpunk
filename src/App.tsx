@@ -122,7 +122,12 @@ export const App: React.FC = () => {
         else if (st.soukModalOpen) st.setSoukModalOpen(false);
         else if (st.phoneOpen) st.setPhoneOpen(false);
         else if (st.builderOpen) st.setBuilderOpen(false);
-        else if (st.activePortalId) st.enterPortal(null);
+        else if (st.activePortalId) {
+          // Live portal: [Échap] pauses on the agent's last reply; a second [Échap] (or the menu) leaves.
+          const snap = useOrchestrator.getState().snapshot;
+          if (snap && snap.source !== 'simulated' && !st.portalMenuOpen) st.setPortalMenuOpen(true);
+          else st.enterPortal(null);
+        }
         else if (st.enteredDepartmentId) st.enterDepartmentBuilding(null);
         return;
       }

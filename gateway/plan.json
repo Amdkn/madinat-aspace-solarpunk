@@ -95,31 +95,31 @@
    "id": "S3.1",
    "phase": "P3",
    "week": 10,
-   "done": false
+   "done": true
   },
   {
    "id": "S3.2",
    "phase": "P3",
    "week": 11,
-   "done": false
+   "done": true
   },
   {
    "id": "S3.3",
    "phase": "P3",
    "week": 11,
-   "done": false
+   "done": true
   },
   {
    "id": "S3.4",
    "phase": "P3",
    "week": 11,
-   "done": false
+   "done": true
   },
   {
    "id": "S3.5",
    "phase": "P3",
    "week": 11,
-   "done": false
+   "done": true
   },
   {
    "id": "S4.1",
