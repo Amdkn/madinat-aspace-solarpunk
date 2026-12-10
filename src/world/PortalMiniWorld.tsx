@@ -1,15 +1,21 @@
 import React, { useRef } from 'react';
+import { MADINAT_FONT } from '../data/fonts';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { OrbitControls, Text, useGLTF } from '@react-three/drei';
+import { Html, OrbitControls, Text, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { PORTAL_GAMES } from '../data/madinatOntology';
 import { useWorldStore } from '../store/useWorldStore';
 import { PostEffects } from './PostEffects';
+import { LiveAppFrame, LivePortalMenu, LivePortalPanel, type LivePortalState, useLivePortal } from '../ui/live/LivePortal';
 
 // A. SPELLTHORN MARIO-64 PORTAL SUB-WORLD
 export const PortalMiniWorldCanvas: React.FC<{ portalId: string }> = ({ portalId }) => {
   const spec = PORTAL_GAMES.find((p) => p.id === portalId) ?? PORTAL_GAMES[0];
   const enterPortal = useWorldStore((s) => s.enterPortal);
+  const menuOpen = useWorldStore((s) => s.portalMenuOpen);
+  const setMenuOpen = useWorldStore((s) => s.setPortalMenuOpen);
+  const lp = useLivePortal(Math.max(0, PORTAL_GAMES.findIndex((p) => p.id === spec.id)));
+  const live = lp.live && !!lp.floor;
 
   return (
     <div style={{ width: '100vw', height: '100vh', position: 'relative', background: spec.skyTop }}>
@@ -30,8 +36,11 @@ export const PortalMiniWorldCanvas: React.FC<{ portalId: string }> = ({ portalId
         <div style={{ fontSize: 11, color: spec.accent, fontWeight: 700, letterSpacing: 1.2 }}>
           PORTAIL ENFANT ISOLÉ (`ThreeProgramApp`)
         </div>
-        <div style={{ fontSize: 20, fontWeight: 800, marginTop: 4 }}>{spec.title}</div>
-        <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 6, lineHeight: 1.45 }}>{spec.description}</div>
+        <div style={{ fontSize: 20, fontWeight: 800, marginTop: 4 }}>{live ? `${spec.title} · ${lp.floor!.repoId}` : spec.title}</div>
+        <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 6, lineHeight: 1.45 }}>
+          {live ? 'Le tableau est l’app réelle de l’étage : elle se recharge à chaque merge. Parle à l’agent du projet ci-dessous ; [Échap] montre sa dernière réponse.' : spec.description}
+        </div>
+        {live && <LivePortalPanel lp={lp} accent={spec.accent} />}
         <button
           onClick={() => enterPortal(null)}
           style={{
@@ -56,11 +65,28 @@ export const PortalMiniWorldCanvas: React.FC<{ portalId: string }> = ({ portalId
         <directionalLight position={[20, 40, 20]} intensity={1.5} />
         <gridHelper args={[160, 40, spec.accent, spec.gridColor]} />
         <PortalAnimatedArtefacts id={spec.id} accent={spec.accent} />
+        {live && <LivePainting lp={lp} accent={spec.accent} />}
         <OrbitControls makeDefault maxPolarAngle={Math.PI / 2.05} />
       </Canvas>
+      {live && menuOpen && <LivePortalMenu lp={lp} onResume={() => setMenuOpen(false)} onLeave={() => enterPortal(null)} />}
     </div>
   );
 };
+
+/** The painting itself: a gilded frame in the sandbox whose canvas is the floor's real app (F-30). */
+const LivePainting: React.FC<{ lp: LivePortalState; accent: string }> = ({ lp, accent }) => (
+  <group position={[0, 6.2, -6]}>
+    <mesh position={[0, 0, -0.12]}>
+      <boxGeometry args={[17.6, 11.4, 0.2]} />
+      <meshStandardMaterial color="#d9a441" metalness={0.7} roughness={0.3} emissive={accent} emissiveIntensity={0.12} />
+    </mesh>
+    <Html transform position={[0, 0, 0.02]} distanceFactor={5.5} occlude={false} zIndexRange={[20, 0]}>
+      <div style={{ width: 1280, height: 800 }} onPointerDown={(e) => e.stopPropagation()}>
+        <LiveAppFrame lp={lp} width={1280} height={800} />
+      </div>
+    </Html>
+  </group>
+);
 
 const PortalAnimatedArtefacts: React.FC<{ id: string; accent: string }> = ({ id, accent }) => {
   const ref = useRef<THREE.Group>(null);
@@ -85,7 +111,7 @@ const PortalAnimatedArtefacts: React.FC<{ id: string; accent: string }> = ({ id,
         <icosahedronGeometry args={[3.2, 1]} />
         <meshStandardMaterial color="#fde68a" metalness={0.85} roughness={0.15} wireframe={id === 'bayt-astronomy'} />
       </mesh>
-      <Text position={[0, 9.2, 0]} fontSize={0.9} color="#ffffff" anchorX="center">
+      <Text font={MADINAT_FONT} position={[0, 9.2, 0]} fontSize={0.9} color="#ffffff" anchorX="center">
         {id.toUpperCase()} · SANDBOX 3D LIVE
       </Text>
     </group>
@@ -182,7 +208,7 @@ export const GlbMasterpieceInspectorView: React.FC = () => {
         <directionalLight position={[90, 120, 70]} intensity={2.2} color="#fde68a" castShadow />
         <React.Suspense
           fallback={
-            <Text position={[0, 0, 0]} fontSize={4} color="#d97706">
+            <Text font={MADINAT_FONT} position={[0, 0, 0]} fontSize={4} color="#d97706">
               Chargement des 1,45M triangles du fichier .GLB...
             </Text>
           }

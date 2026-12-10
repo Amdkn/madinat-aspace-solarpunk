@@ -2,13 +2,16 @@ import React, { Suspense, useEffect, useMemo } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Sky } from '@react-three/drei';
 import * as THREE from 'three';
-import { useWorldStore } from './store/useWorldStore';
+import { localSolarHour, useWorldStore } from './store/useWorldStore';
+import { openMission, replayActive } from './ui/live/MissionControl';
 import { SolarpunkCityScene } from './world/SolarpunkArchitecture';
 import { PlayerAndVehiclesController } from './world/PlayerAndVehicles';
 import { DedicatedPavilionInterior } from './world/DedicatedPavilionInterior';
 import { GlbMasterpieceInspectorView, PortalMiniWorldCanvas } from './world/PortalMiniWorld';
 import { CompanionFlatInterfaces, TopTrimodalBar, World3DHudOverlay } from './ui/HudAndInterfaces';
 import { PostEffects } from './world/PostEffects';
+import { SourceBadge } from './ui/SourceBadge';
+import { agentToStream, useGateway, useOrchestrator } from './orchestrator/useOrchestrator';
 import { isTextInputFocused, LIVE_WORLD_TELEMETRY } from './world/worldLayout';
 
 const CircadianAtmosphere: React.FC = () => {
@@ -96,8 +99,14 @@ export const App: React.FC = () => {
       openDept: (id: string | null) => useWorldStore.getState().openDepartment(id),
       enterPortal: (id: string | null) => useWorldStore.getState().enterPortal(id),
       teleport: (pos: [number, number, number]) => useWorldStore.getState().teleportTo(pos),
+      inspectAgent: (id: string, deptId: string | null = null) => {
+        const a = useOrchestrator.getState().snapshot?.agents.find((x) => x.id === id);
+        if (a) useWorldStore.getState().inspectWorkstation({ stream: agentToStream(a), deptId });
+      },
+      setPhone: (v: boolean) => useWorldStore.getState().setPhoneOpen(v),
+      orchestrator: () => useOrchestrator.getState(),
       setTimelapse: (s: 0 | 60 | 600) => useWorldStore.getState().setTimelapseSpeed(s),
-      setSunPreset: (p: 'dawn' | 'noon' | 'golden' | 'sanctuaryNight') => {
+      setSunPreset: (p: 'realtime' | 'dawn' | 'noon' | 'golden' | 'sanctuaryNight') => {
         useWorldStore.getState().setSunPreset(p);
         useWorldStore.setState({ toastMessage: null });
       },
@@ -109,10 +118,16 @@ export const App: React.FC = () => {
         window.dispatchEvent(new CustomEvent('madinat:escape-cam'));
         if (st.inspectedWorkstation) st.inspectWorkstation(null);
         else if (st.activeDepartmentId) st.openDepartment(null);
+        else if (st.missionOpen) st.setMissionOpen(false);
         else if (st.soukModalOpen) st.setSoukModalOpen(false);
         else if (st.phoneOpen) st.setPhoneOpen(false);
         else if (st.builderOpen) st.setBuilderOpen(false);
-        else if (st.activePortalId) st.enterPortal(null);
+        else if (st.activePortalId) {
+          // Live portal: [Échap] pauses on the agent's last reply; a second [Échap] (or the menu) leaves.
+          const snap = useOrchestrator.getState().snapshot;
+          if (snap && snap.source !== 'simulated' && !st.portalMenuOpen) st.setPortalMenuOpen(true);
+          else st.enterPortal(null);
+        }
         else if (st.enteredDepartmentId) st.enterDepartmentBuilding(null);
         return;
       }
@@ -120,9 +135,21 @@ export const App: React.FC = () => {
       else if (e.key === '2') st.setInterfaceMode('desktop');
       else if (e.key === '3') st.setInterfaceMode('world3d');
       else if (e.key === '4') st.setInterfaceMode('glbInspector');
+      else if (e.key === 'm' || e.key === 'M') {
+        if (st.missionOpen) st.setMissionOpen(false);
+        else openMission('vue');
+      }
     };
     window.addEventListener('keydown', onKey);
+    // Real sky (S2.4): while the preset is "Heure réelle" and no time-lapse runs, the sun follows the founder's clock.
+    const sky = window.setInterval(() => {
+      const st = useWorldStore.getState();
+      if (st.sunPreset === 'realtime' && st.timelapseSpeed === 0 && !replayActive()) {
+        st.setSolarHour(localSolarHour(useGateway.getState().config?.timeZone));
+      }
+    }, 30_000);
     return () => {
+      window.clearInterval(sky);
       window.removeEventListener('keydown', onKey);
       delete (window as unknown as Record<string, unknown>).__madinatCtl;
       delete (window as unknown as Record<string, unknown>).__madinatTelemetry;
@@ -132,6 +159,7 @@ export const App: React.FC = () => {
   return (
     <div style={{ width: '100vw', height: '100vh', position: 'relative' }}>
       <TopTrimodalBar />
+      <SourceBadge />
 
       {interfaceMode === 'garden' && <CompanionFlatInterfaces mode="garden" />}
       {interfaceMode === 'desktop' && <CompanionFlatInterfaces mode="desktop" />}

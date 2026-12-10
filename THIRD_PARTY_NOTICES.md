@@ -40,3 +40,10 @@ SOFTWARE.
 
 Les autres modèles (`bayt_dome`, `gate_and_bridge`, `solar_ring_arc`, `vehicles_and_flora`, `villa_and_souk`) sont
 propres à ce dépôt (`blender/build_city_kit.py`).
+
+## DejaVu Sans Bold (font)
+
+`public/fonts/DejaVuSans-Bold.ttf` is DejaVu Sans Bold (https://dejavu-fonts.github.io), derived from Bitstream Vera.
+Bitstream Vera fonts copyright (c) 2003 Bitstream, Inc.; DejaVu changes are in the public domain. Licensed under
+the Bitstream Vera Fonts licence (https://dejavu-fonts.github.io/License.html), which permits redistribution with the
+font software. It is self-hosted so the 3D city's text never loads fonts from a CDN.

@@ -46,3 +46,15 @@ body,
   background: rgba(212, 162, 76, 0.45);
   border-radius: 999px;
 }
+
+/* /lite and /offre are documents, not a 3D canvas: they scroll and their text can be selected. */
+html.page-scroll,
+html.page-scroll body,
+html.page-scroll #root {
+  height: auto;
+  min-height: 100vh;
+  overflow: auto;
+}
+html.page-scroll * {
+  user-select: text;
+}

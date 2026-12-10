@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { MADINAT_FONT } from '../data/fonts';
 import { useFrame } from '@react-three/fiber';
 import { Text, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
@@ -17,6 +18,8 @@ import {
 } from './ShadersAndMaterials';
 import { LIVE_TRAFFIC_CARS } from './CollisionEngine';
 import { ContactShadowDisc } from './ContactShadowDisc';
+import { PortfolioDistrict } from './PortfolioDistrict';
+import { RemoteVisitors } from './RemoteVisitors';
 import { ArticulatedCharacter } from './ArticulatedCharacter';
 import {
   AnimatedShibaDog,
@@ -352,10 +355,10 @@ const CentralBaytAlHikmaDome: React.FC = () => {
           <planeGeometry args={[9.8, 2.1]} />
           <meshStandardMaterial color="#082f49" emissive="#0369a1" emissiveIntensity={0.45} />
         </mesh>
-        <Text position={[0, 3.08, -3.38]} fontSize={0.3} maxWidth={9.4} color="#fde68a" anchorX="center">
+        <Text font={MADINAT_FONT} position={[0, 3.08, -3.38]} fontSize={0.3} maxWidth={9.4} color="#fde68a" anchorX="center">
           BAYT AL-HIKMA · MISSION CONTROL (A0 AMADEUS × SUMMERS)
         </Text>
-        <Text position={[0, 2.22, -3.38]} fontSize={0.21} maxWidth={9.4} color="#5eead4" anchorX="center">
+        <Text font={MADINAT_FONT} position={[0, 2.22, -3.38]} fontSize={0.21} maxWidth={9.4} color="#5eead4" anchorX="center">
           578 HOLONS · 8 PAVILLONS APPLE PARK × BAGDAD · BRIDGE 11ms · SOC2
         </Text>
 
@@ -1062,7 +1065,7 @@ const OuterCrownBoulevardAndVillas: React.FC = () => {
             {progress > 0 ? (
               <group scale={[1, Math.max(0.06, progress), 1]}>
                 <primitive object={villaClones[bIdx]} />
-                <Text position={[0, 13.8, 0]} fontSize={0.62} color={bp.accentColor} anchorX="center">
+                <Text font={MADINAT_FONT} position={[0, 13.8, 0]} fontSize={0.62} color={bp.accentColor} anchorX="center">
                   {isBuilt ? `VILLA ACTIVE · ${bp.title.toUpperCase()}` : `CONSTRUCTION DRONES ${(progress * 100).toFixed(0)}%`}
                 </Text>
               </group>
@@ -1114,7 +1117,7 @@ const OuterCrownBoulevardAndVillas: React.FC = () => {
           <mesh position={[0, 4.4, 0]} material={SHARED_MATERIALS.domeGoldGlass}>
             <sphereGeometry args={[3.5, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
           </mesh>
-          <Text position={[0, 6.8, 0]} fontSize={0.36} color="#fde68a" anchorX="center">
+          <Text font={MADINAT_FONT} position={[0, 6.8, 0]} fontSize={0.36} color="#fde68a" anchorX="center">
             {st.label}
           </Text>
         </group>
@@ -1300,6 +1303,8 @@ export const SolarpunkCityScene: React.FC = () => {
       <LagoonBridgesAndGate />
       <OuterCrownBoulevardAndVillas />
       <InstancedBotanicalGarden />
+      <PortfolioDistrict />
+      <RemoteVisitors />
     </group>
   );
 };

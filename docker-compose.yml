@@ -1,0 +1,24 @@
+# Madinat on one machine (a VPS under Coolify, a home server, a laptop). Copy .env.example to .env first.
+# The orchestrators are NOT part of this file: run Cubefarm / Agent Office their own way (each has its own
+# installer) and point CUBEFARM_URL / AGENT_OFFICE_URL at them. docs/DEPLOY.md explains both layouts.
+services:
+  madinat:
+    build: .
+    image: madinat:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      MADINAT_HOST: 0.0.0.0
+      MADINAT_PORT: 4480
+      MADINAT_HOME: /data
+    ports:
+      # Loopback only: put Coolify's proxy, Caddy or `tailscale serve` in front for TLS.
+      - "127.0.0.1:4480:4480"
+    volumes:
+      - madinat-data:/data
+    # Reach an orchestrator running on the host itself (CUBEFARM_URL=http://host.docker.internal:4317).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  madinat-data:

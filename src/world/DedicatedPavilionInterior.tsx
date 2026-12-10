@@ -3,9 +3,21 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Outlines, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { DepartmentStream, PORTAL_GAMES, SOLAR_DEPARTMENTS, SolarDepartment } from '../data/madinatOntology';
+import { useDeptStreams } from '../orchestrator/useOrchestrator';
 import { useWorldStore } from '../store/useWorldStore';
 import { solarpunkAudio } from '../audio/solarpunkAudio';
 import { ArticulatedCharacter } from './ArticulatedCharacter';
+
+/** A live agent with nothing to do (idle, or done and not waiting for you) leaves its desk for the café. */
+const isAway = (s: DepartmentStream) => !s.needsHuman && (s.statusLabel === 'IDLE' || s.statusLabel === 'DONE');
+const CAFE_SPOTS: { pos: [number, number, number]; rotY: number }[] = [
+  { pos: [5.9, 0, 2.7], rotY: Math.PI / 2 },
+  { pos: [5.9, 0, 4.0], rotY: Math.PI / 2 },
+  { pos: [5.9, 0, 5.3], rotY: Math.PI / 2 },
+  { pos: [4.8, 0, 3.3], rotY: Math.PI / 2.4 },
+  { pos: [4.8, 0, 4.7], rotY: Math.PI / 1.7 },
+  { pos: [6.6, 0, 1.6], rotY: Math.PI },
+];
 import { PostEffects } from './PostEffects';
 import {
   buildWorldTriangleGrid,
@@ -192,15 +204,18 @@ const InteriorStudioRoom: React.FC<{ deptId: string }> = ({ deptId }) => {
   useEffect(() => () => parquetTex.dispose(), [parquetTex]);
   const roster = DEPT_STUDIO_ROSTER[dept.id] ?? DEPT_STUDIO_ROSTER.rd;
 
+  const { streams: deptStreams, live } = useDeptStreams(dept);
   const seats = useMemo(() => {
-    const list: DepartmentStream[] = [...dept.streams, ...roster.extraStreams].slice(0, 6);
-    return INTERIOR_SEAT_LAYOUT.map((c, idx) => ({
+    // Live: one pupitre per real agent of the floor, empty desks stay empty. Simulated: the ontology's roster.
+    const list: DepartmentStream[] = live ? deptStreams.slice(0, INTERIOR_SEAT_LAYOUT.length) : [...deptStreams, ...roster.extraStreams].slice(0, 6);
+    if (list.length === 0) return [];
+    return INTERIOR_SEAT_LAYOUT.slice(0, live ? list.length : INTERIOR_SEAT_LAYOUT.length).map((c, idx) => ({
       stream: list[idx % list.length],
       pos: c.pos,
       rotY: c.rotY,
       skin: c.skin,
     }));
-  }, [dept.streams, roster.extraStreams]);
+  }, [deptStreams, live, roster.extraStreams]);
 
   const props = useMemo(() => {
     const sofa = cloneAndPaintPiece(loungeScene, 'sofa', LOUNGE_PALETTE, { Sofa: toonMat(dept.color) });
@@ -301,8 +316,23 @@ const InteriorStudioRoom: React.FC<{ deptId: string }> = ({ deptId }) => {
           needsHuman={Boolean(s.stream.needsHuman && !resolvedNeedsIds.includes(s.stream.id))}
           phaseOffset={idx * 1.37}
           skinColor={s.skin}
+          away={live && isAway(s.stream)}
         />
       ))}
+
+      {/* Café (S3.5): the floor's real idle agents wait for work by the kitchenette */}
+      {live &&
+        seats
+          .filter((s) => isAway(s.stream))
+          .map((s, i) => {
+            const spot = CAFE_SPOTS[i % CAFE_SPOTS.length];
+            return (
+              <group key={`cafe-${s.stream.id}`} position={spot.pos} rotation={[0, spot.rotY, 0]} userData={{ cafeAgent: s.stream.agentName }}>
+                <ArticulatedCharacter tunicColor={dept.color} accentColor="#e0aa42" skinColor={s.skin} mode="idle" phaseOffset={i * 0.9} />
+                <PillBillboardTag position={[0, 2.05, 0]} title={`☕ ${s.stream.agentName}`} subtitle={s.stream.statusLabel} accentColor="#f59e0b" width={1.3} minDist={2.5} />
+              </group>
+            );
+          })}
 
       {/* Central North Executive Command Lectern (Raised pill at y=2.58 for zero overlap!) */}
       <group position={[0, 0, -4.75]}>
@@ -545,7 +575,11 @@ const InteriorPlayerController: React.FC<{ deptId: string }> = ({ deptId }) => {
 
   const dept = SOLAR_DEPARTMENTS.find((d) => d.id === deptId) ?? SOLAR_DEPARTMENTS[6];
   const roster = DEPT_STUDIO_ROSTER[dept.id] ?? DEPT_STUDIO_ROSTER.rd;
-  const combinedStreams = useMemo(() => [...dept.streams, ...roster.extraStreams].slice(0, 6), [dept.streams, roster.extraStreams]);
+  const { streams: deptStreams, live } = useDeptStreams(dept);
+  const combinedStreams = useMemo(
+    () => (live ? deptStreams.slice(0, 6) : [...deptStreams, ...roster.extraStreams].slice(0, 6)),
+    [deptStreams, live, roster.extraStreams],
+  );
 
   useEffect(() => {
     posRef.current.set(0, 0, 4.25);

@@ -1,4 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useOrchestrator, waitingAgentsOf } from '../orchestrator/useOrchestrator';
+import { SimTag } from './SourceBadge';
+import { LivePhone } from './live/LivePhone';
+import { LiveWorkstation } from './live/LiveWorkstation';
+import { SoukCatalogue } from './live/SoukCatalogue';
+import { ArchitectToIssue } from './live/ArchitectToIssue';
+import { PresenceChip } from './live/PresencePanel';
+import { GuardChips, MissionControl, openMission } from './live/MissionControl';
 import {
   Building2,
   Compass,
@@ -15,6 +23,7 @@ import {
 } from '../data/madinatOntology';
 import { DepartmentCommandDeck } from './DepartmentCommandDeck';
 import { useWorldStore } from '../store/useWorldStore';
+import { CLIENT_ID } from '../orchestrator/useGatewayData';
 import { solarpunkAudio } from '../audio/solarpunkAudio';
 import { LIVE_WORLD_TELEMETRY, WORLD_LAYOUT } from '../world/worldLayout';
 
@@ -100,10 +109,14 @@ export const TopTrimodalBar: React.FC = () => {
   const jumpToNextAgentNeedingYou = useWorldStore((s) => s.jumpToNextAgentNeedingYou);
   const resolvedNeedsIds = useWorldStore((s) => s.resolvedNeedsIds);
 
-  const pendingCount = SOLAR_DEPARTMENTS.reduce(
-    (acc, d) => acc + d.streams.filter((st) => st.needsHuman && !resolvedNeedsIds.includes(st.id)).length,
-    0,
-  );
+  const orchSnapshot = useOrchestrator((s) => s.snapshot);
+  const pendingCount =
+    orchSnapshot && orchSnapshot.source !== 'simulated'
+      ? waitingAgentsOf(orchSnapshot).length
+      : SOLAR_DEPARTMENTS.reduce(
+          (acc, d) => acc + d.streams.filter((st) => st.needsHuman && !resolvedNeedsIds.includes(st.id)).length,
+          0,
+        );
 
   return (
     <div
@@ -224,16 +237,43 @@ export const TopTrimodalBar: React.FC = () => {
           </button>
         )}
 
-        <div className="font-mono-tech" style={{ fontSize: 11, color: '#5eead4', fontWeight: 600, whiteSpace: 'nowrap' }}>
-          {Math.round(opsPerSecTotal / 1000)}k ops/s
-        </div>
-        <div className="font-mono-tech" style={{ fontSize: 11, color: '#fde68a', fontWeight: 700, whiteSpace: 'nowrap' }}>
-          {Math.round(treasuryEur / 1000)}k €
-        </div>
+        {orchSnapshot && orchSnapshot.source !== 'simulated' ? (
+          <div className="font-mono-tech" data-testid="live-kpis" style={{ fontSize: 11, color: '#5eead4', fontWeight: 600, whiteSpace: 'nowrap' }}>
+            {orchSnapshot.agents.filter((a) => a.status === 'working').length} au travail ·{' '}
+            {orchSnapshot.floors.reduce((n, f) => n + f.openPulls, 0)} PR ·{' '}
+            <span style={{ color: '#fde68a' }}>${orchSnapshot.agents.reduce((n, a) => n + a.costUsd, 0).toFixed(2)}</span>
+          </div>
+        ) : (
+          <>
+            <div className="font-mono-tech" style={{ fontSize: 11, color: '#5eead4', fontWeight: 600, whiteSpace: 'nowrap' }}>
+              {Math.round(opsPerSecTotal / 1000)}k ops/s
+              <SimTag />
+            </div>
+            <div className="font-mono-tech" style={{ fontSize: 11, color: '#fde68a', fontWeight: 700, whiteSpace: 'nowrap' }}>
+              {Math.round(treasuryEur / 1000)}k €
+            </div>
+          </>
+        )}
         <div title="Indice d'Harmonie Solarpunk" style={{ color: '#fbbf24', fontSize: 11.5, letterSpacing: 1, whiteSpace: 'nowrap' }}>
           {'★'.repeat(harmonyStars)}
           <span style={{ opacity: 0.25 }}>{'★'.repeat(5 - harmonyStars)}</span>
         </div>
+
+        <button
+          data-testid="mission-btn"
+          title="Mission Control [M]"
+          onClick={() => openMission('vue')}
+          style={{ background: 'rgba(56,189,248,0.16)', border: '1px solid #38bdf8', color: '#bae6fd', padding: '3px 8px', borderRadius: 7, fontSize: 11, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}
+        >
+          🛰 Mission [M]
+        </button>
+        <GuardChips />
+        <PresenceChip />
+        {CLIENT_ID && (
+          <span data-testid="client-badge" title="Mode pavillon client : seule cette entreprise est affichée" style={{ background: 'rgba(34,211,238,0.16)', border: '1px solid #22d3ee', color: '#a5f3fc', padding: '3px 8px', borderRadius: 7, fontSize: 11, fontWeight: 800, whiteSpace: 'nowrap' }}>
+            🏛 Pavillon {CLIENT_ID}
+          </span>
+        )}
 
         {/* Sun Cycle Selector */}
         <select
@@ -250,6 +290,7 @@ export const TopTrimodalBar: React.FC = () => {
             whiteSpace: 'nowrap',
           }}
         >
+          <option value="realtime" style={{ background: '#0f172a' }}>🕰 Heure réelle</option>
           <option value="dawn" style={{ background: '#0f172a' }}>🌅 Aube</option>
           <option value="noon" style={{ background: '#0f172a' }}>☀️ Zénith</option>
           <option value="golden" style={{ background: '#0f172a' }}>✨ Golden Hour</option>
@@ -376,6 +417,8 @@ export const World3DHudOverlay: React.FC = () => {
   const timelapseSpeed = useWorldStore((s) => s.timelapseSpeed);
   const setTimelapseSpeed = useWorldStore((s) => s.setTimelapseSpeed);
   const ceoMessages = useWorldStore((s) => s.ceoMessages);
+  const orchSnap = useOrchestrator((s) => s.snapshot);
+  const orchLive = !!orchSnap && orchSnap.source !== 'simulated';
   const sendCeoPrompt = useWorldStore((s) => s.sendCeoPrompt);
 
   const [chatInput, setChatInput] = useState('');
@@ -677,103 +720,9 @@ export const World3DHudOverlay: React.FC = () => {
         />
       )}
 
-      {/* GRAND SOUK MARKETPLACE MODAL (Deploy YAML Blueprints -> Drones build Villa in 3D!) */}
-      {soukModalOpen && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 60,
-            background: 'rgba(2, 6, 23, 0.7)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            backdropFilter: 'blur(6px)',
-          }}
-          onClick={() => setSoukModalOpen(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: 760,
-              maxWidth: '94vw',
-              background: '#0f172a',
-              border: '1px solid #d4a24c',
-              borderRadius: 18,
-              padding: 24,
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <div style={{ fontSize: 11, color: '#fbbf24', fontWeight: 800 }}>
-                  GRAND SOUK ASPACE MARKETPLACE · INFRASTRUCTURE-AS-CODE
-                </div>
-                <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 4 }}>
-                  Assemblez un Blueprint Certifié → Érigez sa Villa Solarpunk en Direct
-                </h2>
-              </div>
-              <button onClick={() => setSoukModalOpen(false)} style={closeBtnStyle}>
-                ✕ Fermer
-              </button>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginTop: 18 }}>
-              {MARKETPLACE_BLUEPRINTS.map((bp) => {
-                const built = deployedBlueprints.includes(bp.id);
-                return (
-                  <div
-                    key={bp.id}
-                    style={{
-                      padding: 16,
-                      borderRadius: 14,
-                      background: 'rgba(255,255,255,0.04)',
-                      border: `1px solid ${built ? '#10b981' : 'rgba(255,255,255,0.12)'}`,
-                    }}
-                  >
-                    <div style={{ fontSize: 11, color: bp.accentColor, fontWeight: 800 }}>{bp.specVersion}</div>
-                    <div style={{ fontSize: 16, fontWeight: 800, marginTop: 3 }}>{bp.title}</div>
-                    <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>{bp.subtitle}</div>
-                    <pre
-                      className="font-mono-tech"
-                      style={{
-                        marginTop: 10,
-                        padding: 8,
-                        borderRadius: 8,
-                        background: '#020617',
-                        fontSize: 10.5,
-                        color: '#cbd5e1',
-                        overflowX: 'auto',
-                      }}
-                    >
-                      {bp.yamlPreview}
-                    </pre>
-                    <button
-                      disabled={built}
-                      onClick={() => {
-                        deployBlueprint(bp.id);
-                        solarpunkAudio.playChime(true);
-                      }}
-                      style={{
-                        marginTop: 12,
-                        width: '100%',
-                        padding: '9px 12px',
-                        borderRadius: 9,
-                        border: 'none',
-                        fontWeight: 800,
-                        cursor: built ? 'default' : 'pointer',
-                        background: built ? 'rgba(16,185,129,0.2)' : bp.accentColor,
-                        color: built ? '#34d399' : '#0f172a',
-                      }}
-                    >
-                      {built ? '✓ Villa Patricienne Déjà Active sur la Couronne' : `Déployer par Drones Solaires (${bp.modulesCount} modules)`}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* GRAND SOUK = BD01 catalogue (S2.2) */}
+      {soukModalOpen && <SoukCatalogue onClose={() => setSoukModalOpen(false)} />}
+      <MissionHost />
 
       {/* IN-WORLD LIVE ARCHITECT PANEL ([B] + Voice [Mic] inspired by Spellthorn) */}
       {builderOpen && (
@@ -856,11 +805,13 @@ export const World3DHudOverlay: React.FC = () => {
             <Mic size={15} />
             {listeningVoice ? 'Écoute en cours... Parle !' : 'Commande Vocale Architecte ("Fontaine", "Pavillon"...)'}
           </button>
+          <ArchitectToIssue />
         </div>
       )}
 
       {/* SMARTPHONE DYNAMIC ISLAND ([P] — CubeFarm CEO Chat + Radio Solarpunk + Time-Lapse 600x) */}
-      {phoneOpen && (
+      {phoneOpen && orchLive && <LivePhone />}
+      {phoneOpen && !orchLive && (
         <div
           style={{
             position: 'fixed',
@@ -1025,7 +976,12 @@ export const World3DHudOverlay: React.FC = () => {
         </div>
       )}
       {/* INTERACTIVE AGENT & CEO WORKSTATION SCREEN MODAL ([E] / Click any screen!) */}
-      {inspectedWorkstation && (() => {
+      {inspectedWorkstation && orchLive && (() => {
+        const ws = inspectedWorkstation;
+        const agent = orchSnap?.agents.find((a) => a.id === ws.stream.id);
+        return agent ? <LiveWorkstation agent={agent} deptId={ws.deptId} /> : null;
+      })()}
+      {inspectedWorkstation && !orchLive && (() => {
         const ws = inspectedWorkstation;
         const shortName = ws.stream.agentName.split('//')[0].trim();
         const needsVisa = Boolean(ws.stream.needsHuman && !resolvedNeedsIds.includes(ws.stream.id));
@@ -1327,4 +1283,9 @@ const buildBtnStyle: React.CSSProperties = {
   fontSize: 12,
   fontWeight: 700,
   cursor: 'pointer',
+};
+
+const MissionHost: React.FC = () => {
+  const open = useWorldStore((s) => s.missionOpen);
+  return open ? <MissionControl onClose={() => useWorldStore.getState().setMissionOpen(false)} /> : null;
 };

@@ -252,6 +252,8 @@ export const CubeFarmWorkstation: React.FC<{
   phaseOffset?: number;
   skinColor?: string;
   isCeo?: boolean;
+  /** Live idle agent: the chair is empty, they are at the café (S3.5). */
+  away?: boolean;
 }> = ({
   position,
   rotationY = 0,
@@ -262,6 +264,7 @@ export const CubeFarmWorkstation: React.FC<{
   phaseOffset = 0,
   skinColor = '#c68642',
   isCeo = false,
+  away = false,
 }) => {
   const { scene: propsScene } = useGLTF('/models/desk_props.glb');
   const { scene: plantsScene } = useGLTF('/models/plants.glb');
@@ -423,7 +426,7 @@ export const CubeFarmWorkstation: React.FC<{
         ))}
 
         {/* Articulated Cel-Shaded Agent Seated Cleanly on Chair */}
-        <group position={[0, 0, 0.02]}>
+        <group position={[0, 0, 0.02]} visible={!away}>
           <ArticulatedCharacter
             tunicColor={needsHuman ? '#dc2626' : jacketHex}
             accentColor="#e0aa42"
@@ -438,7 +441,7 @@ export const CubeFarmWorkstation: React.FC<{
 
       <PillBillboardTag
         position={[0, 1.66, 0.44]}
-        title={`${shortName} · ${needsHuman ? '🙋 S0' : '✓'}`}
+        title={`${shortName} · ${needsHuman ? '🙋 S0' : away ? '☕ au café' : '✓'}`}
         accentColor={jacketHex}
         urgent={needsHuman}
         width={1.12}

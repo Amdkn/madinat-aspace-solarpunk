@@ -8,10 +8,11 @@ import {
 } from '../data/madinatOntology';
 import { resolveExteriorCollisions } from '../world/CollisionEngine';
 import { LIVE_WORLD_TELEMETRY, WORLD_LAYOUT } from '../world/worldLayout';
+import { deptForFloor, useOrchestrator, waitingAgentsOf } from '../orchestrator/useOrchestrator';
 
 export type InterfaceMode = 'world3d' | 'garden' | 'desktop' | 'glbInspector';
 export type LocomotionMode = 'onFoot' | 'car' | 'boat' | 'evtol' | 'parachute' | 'tram';
-export type SunPreset = 'dawn' | 'noon' | 'golden' | 'sanctuaryNight';
+export type SunPreset = 'realtime' | 'dawn' | 'noon' | 'golden' | 'sanctuaryNight';
 
 export interface SpawnedStructure {
   id: string;
@@ -104,6 +105,8 @@ interface WorldState {
   activeDepartmentId: string | null;
   enteredDepartmentId: string | null;
   soukModalOpen: boolean;
+  missionOpen: boolean;
+  portalMenuOpen: boolean;
   phoneOpen: boolean;
   builderOpen: boolean;
   activePortalId: string | null;
@@ -117,6 +120,8 @@ interface WorldState {
   openDepartment: (id: string | null) => void;
   enterDepartmentBuilding: (id: string | null) => void;
   setSoukModalOpen: (v: boolean) => void;
+  setMissionOpen: (v: boolean) => void;
+  setPortalMenuOpen: (v: boolean) => void;
   setPhoneOpen: (v: boolean) => void;
   setBuilderOpen: (v: boolean) => void;
   enterPortal: (portalId: string | null) => void;
@@ -130,6 +135,14 @@ interface WorldState {
   // Live In-World Architect (Spellthorn Touch V / B)
   spawnedStructures: SpawnedStructure[];
   spawnStructureInFront: (kind: SpawnedStructure['kind'], customLabel?: string) => void;
+}
+
+/** The founder's local hour (S2.4, F-23): the world's sky follows real time unless a preset is chosen. */
+export function localSolarHour(timeZone?: string): number {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+  const h = Number(parts.find((x) => x.type === 'hour')?.value ?? 12);
+  const m = Number(parts.find((x) => x.type === 'minute')?.value ?? 0);
+  return h + m / 60;
 }
 
 export const useWorldStore = create<WorldState>((set, get) => ({
@@ -360,11 +373,12 @@ export const useWorldStore = create<WorldState>((set, get) => ({
     })),
 
   // Default Golden Hour Solarpunk lighting matching the concept image!
-  solarHour: 17.05,
-  sunPreset: 'golden',
+  solarHour: localSolarHour(),
+  sunPreset: 'realtime',
   timelapseSpeed: 0,
   setSunPreset: (p) => {
     const map: Record<SunPreset, number> = {
+      realtime: localSolarHour(),
       dawn: 6.8,
       noon: 12.5,
       golden: 17.05,
@@ -471,6 +485,20 @@ export const useWorldStore = create<WorldState>((set, get) => ({
 
   jumpToNextAgentNeedingYou: () => {
     const s = get();
+    const orch = useOrchestrator.getState();
+    if (orch.source !== 'simulated' && orch.snapshot) {
+      // Live (F-04): the real agent that has waited longest, in the pavillon of its floor.
+      const next = waitingAgentsOf(orch.snapshot).find((a) => a.floor != null && deptForFloor(a.floor));
+      if (!next) {
+        s.teleportTo([0, 8.68, 4], 'Aucun agent réel ne t’attend. Retour à l’Observatoire du Dôme.');
+        return;
+      }
+      const dept = deptForFloor(next.floor!)!;
+      const rad = (dept.angleDeg * Math.PI) / 180;
+      s.teleportTo([Math.cos(rad) * 96, 0.35, -Math.sin(rad) * 96], `[N] ${next.name} t’attend : ${next.task} (${dept.name})`);
+      set({ activeDepartmentId: dept.id });
+      return;
+    }
     for (const dept of SOLAR_DEPARTMENTS) {
       const pending = dept.streams.find((st) => st.needsHuman && !s.resolvedNeedsIds.includes(st.id));
       if (pending) {
@@ -511,6 +539,8 @@ export const useWorldStore = create<WorldState>((set, get) => ({
   activeDepartmentId: null,
   enteredDepartmentId: null,
   soukModalOpen: false,
+  missionOpen: false,
+  portalMenuOpen: false,
   phoneOpen: false,
   builderOpen: false,
   activePortalId: null,
@@ -539,11 +569,14 @@ export const useWorldStore = create<WorldState>((set, get) => ({
         : 'Sortie sur l’Esplanade Solarpunk de Madinat Aspace.',
     }),
   setSoukModalOpen: (v) => set({ soukModalOpen: v }),
+  setMissionOpen: (v) => set({ missionOpen: v }),
+  setPortalMenuOpen: (v) => set({ portalMenuOpen: v }),
   setPhoneOpen: (v) => set({ phoneOpen: v }),
   setBuilderOpen: (v) => set({ builderOpen: v }),
   enterPortal: (portalId) =>
     set({
       activePortalId: portalId,
+      portalMenuOpen: false,
       activeDepartmentId: null,
       inspectedWorkstation: null,
       toastMessage: portalId
