@@ -2,7 +2,8 @@ import React, { Suspense, useEffect, useMemo } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Sky } from '@react-three/drei';
 import * as THREE from 'three';
-import { useWorldStore } from './store/useWorldStore';
+import { localSolarHour, useWorldStore } from './store/useWorldStore';
+import { openMission, replayActive } from './ui/live/MissionControl';
 import { SolarpunkCityScene } from './world/SolarpunkArchitecture';
 import { PlayerAndVehiclesController } from './world/PlayerAndVehicles';
 import { DedicatedPavilionInterior } from './world/DedicatedPavilionInterior';
@@ -10,7 +11,7 @@ import { GlbMasterpieceInspectorView, PortalMiniWorldCanvas } from './world/Port
 import { CompanionFlatInterfaces, TopTrimodalBar, World3DHudOverlay } from './ui/HudAndInterfaces';
 import { PostEffects } from './world/PostEffects';
 import { SourceBadge } from './ui/SourceBadge';
-import { agentToStream, useOrchestrator } from './orchestrator/useOrchestrator';
+import { agentToStream, useGateway, useOrchestrator } from './orchestrator/useOrchestrator';
 import { isTextInputFocused, LIVE_WORLD_TELEMETRY } from './world/worldLayout';
 
 const CircadianAtmosphere: React.FC = () => {
@@ -105,7 +106,7 @@ export const App: React.FC = () => {
       setPhone: (v: boolean) => useWorldStore.getState().setPhoneOpen(v),
       orchestrator: () => useOrchestrator.getState(),
       setTimelapse: (s: 0 | 60 | 600) => useWorldStore.getState().setTimelapseSpeed(s),
-      setSunPreset: (p: 'dawn' | 'noon' | 'golden' | 'sanctuaryNight') => {
+      setSunPreset: (p: 'realtime' | 'dawn' | 'noon' | 'golden' | 'sanctuaryNight') => {
         useWorldStore.getState().setSunPreset(p);
         useWorldStore.setState({ toastMessage: null });
       },
@@ -117,6 +118,7 @@ export const App: React.FC = () => {
         window.dispatchEvent(new CustomEvent('madinat:escape-cam'));
         if (st.inspectedWorkstation) st.inspectWorkstation(null);
         else if (st.activeDepartmentId) st.openDepartment(null);
+        else if (st.missionOpen) st.setMissionOpen(false);
         else if (st.soukModalOpen) st.setSoukModalOpen(false);
         else if (st.phoneOpen) st.setPhoneOpen(false);
         else if (st.builderOpen) st.setBuilderOpen(false);
@@ -128,9 +130,21 @@ export const App: React.FC = () => {
       else if (e.key === '2') st.setInterfaceMode('desktop');
       else if (e.key === '3') st.setInterfaceMode('world3d');
       else if (e.key === '4') st.setInterfaceMode('glbInspector');
+      else if (e.key === 'm' || e.key === 'M') {
+        if (st.missionOpen) st.setMissionOpen(false);
+        else openMission('vue');
+      }
     };
     window.addEventListener('keydown', onKey);
+    // Real sky (S2.4): while the preset is "Heure réelle" and no time-lapse runs, the sun follows the founder's clock.
+    const sky = window.setInterval(() => {
+      const st = useWorldStore.getState();
+      if (st.sunPreset === 'realtime' && st.timelapseSpeed === 0 && !replayActive()) {
+        st.setSolarHour(localSolarHour(useGateway.getState().config?.timeZone));
+      }
+    }, 30_000);
     return () => {
+      window.clearInterval(sky);
       window.removeEventListener('keydown', onKey);
       delete (window as unknown as Record<string, unknown>).__madinatCtl;
       delete (window as unknown as Record<string, unknown>).__madinatTelemetry;

@@ -25,6 +25,11 @@ export interface GatewayConfig {
   orchestrator: 'simulated' | 'cubefarm';
   demo: boolean;
   bethQuietHours: [number, number];
+  bethQuietNow?: boolean;
+  timeZone?: string;
+  auth?: boolean;
+  signedIn?: boolean;
+  agentOffice?: boolean;
   features: string[];
 }
 

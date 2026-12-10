@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { diffFacts } from './mirror.mjs';
+import { catchUpMerges, diffFacts } from './mirror.mjs';
 
 const state = (pulls, qa = [], agents = []) => ({
   demo: true,
@@ -25,4 +25,12 @@ test('QA verdicts, hires and cost deltas', () => {
   const after = state([], [{ repoId: 'o/r', prNumber: 1, status: 'passed' }], [{ ...a, costUsd: 1.5 }, { id: 'b', name: 'Bob', repoId: 'o/r', costUsd: 0 }]);
   const kinds = diffFacts(before, after, 5).map((f) => f.kind);
   assert.deepEqual(kinds, ['qa-passed', 'cost', 'hire']);
+});
+
+test('after a gateway restart, merges of PRs seen open are caught up once', () => {
+  const st = { repos: new Map([['o/r', { id: 'o/r', pulls: [{ number: 17, state: 'MERGED', title: 't' }, { number: 3, state: 'MERGED', title: 'old' }] }]]) };
+  const events = [{ kind: 'pr-opened', repo: 'o/r', pr: 17 }];
+  const facts = catchUpMerges(st, events, 5);
+  assert.deepEqual(facts, [{ at: 5, kind: 'merge', repo: 'o/r', pr: 17, title: 't', caughtUp: true }]);
+  assert.deepEqual(catchUpMerges(st, [...events, ...facts]), []);
 });

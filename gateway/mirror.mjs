@@ -33,6 +33,20 @@ export function diffFacts(before, after, at = Date.now()) {
   return facts;
 }
 
+/** Pure: after a (re)connect snapshot, the merges of PRs we saw open but never saw merged (gateway down meanwhile). */
+export function catchUpMerges(state, events, at = Date.now()) {
+  const opened = new Set(events.filter((e) => e.kind === 'pr-opened').map((e) => `${e.repo}#${e.pr}`));
+  const merged = new Set(events.filter((e) => e.kind === 'merge').map((e) => `${e.repo}#${e.pr}`));
+  const facts = [];
+  for (const [id, repo] of state.repos) {
+    for (const p of repo.pulls ?? []) {
+      const key = `${id}#${p.number}`;
+      if (p.state === 'MERGED' && opened.has(key) && !merged.has(key)) facts.push({ at, kind: 'merge', repo: id, pr: p.number, title: p.title, caughtUp: true });
+    }
+  }
+  return facts;
+}
+
 function cloneState(st) {
   return {
     demo: st.demo,
@@ -85,12 +99,14 @@ export class CubefarmMirror {
         }
         const before = cloneState(this.state);
         if (!applyCfEvent(this.state, ev)) return;
-        if (ev.type === 'snapshot') this.live = true;
-        else {
-          for (const f of diffFacts(before, this.state)) {
-            this.events.push(f);
-            fs.appendFileSync(this.eventsFile, `${JSON.stringify(f)}\n`);
-          }
+        let facts;
+        if (ev.type === 'snapshot') {
+          this.live = true;
+          facts = before.repos.size ? diffFacts(before, this.state) : catchUpMerges(this.state, this.events);
+        } else facts = diffFacts(before, this.state);
+        for (const f of facts) {
+          this.events.push(f);
+          fs.appendFileSync(this.eventsFile, `${JSON.stringify(f)}\n`);
         }
         for (const fn of this.listeners) fn();
       });

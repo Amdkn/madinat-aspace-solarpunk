@@ -3,6 +3,8 @@ import { useOrchestrator, waitingAgentsOf } from '../orchestrator/useOrchestrato
 import { SimTag } from './SourceBadge';
 import { LivePhone } from './live/LivePhone';
 import { LiveWorkstation } from './live/LiveWorkstation';
+import { SoukCatalogue } from './live/SoukCatalogue';
+import { GuardChips, MissionControl, openMission } from './live/MissionControl';
 import {
   Building2,
   Compass,
@@ -254,6 +256,16 @@ export const TopTrimodalBar: React.FC = () => {
           <span style={{ opacity: 0.25 }}>{'★'.repeat(5 - harmonyStars)}</span>
         </div>
 
+        <button
+          data-testid="mission-btn"
+          title="Mission Control [M]"
+          onClick={() => openMission('vue')}
+          style={{ background: 'rgba(56,189,248,0.16)', border: '1px solid #38bdf8', color: '#bae6fd', padding: '3px 8px', borderRadius: 7, fontSize: 11, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}
+        >
+          🛰 Mission [M]
+        </button>
+        <GuardChips />
+
         {/* Sun Cycle Selector */}
         <select
           value={sunPreset}
@@ -269,6 +281,7 @@ export const TopTrimodalBar: React.FC = () => {
             whiteSpace: 'nowrap',
           }}
         >
+          <option value="realtime" style={{ background: '#0f172a' }}>🕰 Heure réelle</option>
           <option value="dawn" style={{ background: '#0f172a' }}>🌅 Aube</option>
           <option value="noon" style={{ background: '#0f172a' }}>☀️ Zénith</option>
           <option value="golden" style={{ background: '#0f172a' }}>✨ Golden Hour</option>
@@ -698,103 +711,9 @@ export const World3DHudOverlay: React.FC = () => {
         />
       )}
 
-      {/* GRAND SOUK MARKETPLACE MODAL (Deploy YAML Blueprints -> Drones build Villa in 3D!) */}
-      {soukModalOpen && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 60,
-            background: 'rgba(2, 6, 23, 0.7)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            backdropFilter: 'blur(6px)',
-          }}
-          onClick={() => setSoukModalOpen(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: 760,
-              maxWidth: '94vw',
-              background: '#0f172a',
-              border: '1px solid #d4a24c',
-              borderRadius: 18,
-              padding: 24,
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <div style={{ fontSize: 11, color: '#fbbf24', fontWeight: 800 }}>
-                  GRAND SOUK ASPACE MARKETPLACE · INFRASTRUCTURE-AS-CODE
-                </div>
-                <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 4 }}>
-                  Assemblez un Blueprint Certifié → Érigez sa Villa Solarpunk en Direct
-                </h2>
-              </div>
-              <button onClick={() => setSoukModalOpen(false)} style={closeBtnStyle}>
-                ✕ Fermer
-              </button>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginTop: 18 }}>
-              {MARKETPLACE_BLUEPRINTS.map((bp) => {
-                const built = deployedBlueprints.includes(bp.id);
-                return (
-                  <div
-                    key={bp.id}
-                    style={{
-                      padding: 16,
-                      borderRadius: 14,
-                      background: 'rgba(255,255,255,0.04)',
-                      border: `1px solid ${built ? '#10b981' : 'rgba(255,255,255,0.12)'}`,
-                    }}
-                  >
-                    <div style={{ fontSize: 11, color: bp.accentColor, fontWeight: 800 }}>{bp.specVersion}</div>
-                    <div style={{ fontSize: 16, fontWeight: 800, marginTop: 3 }}>{bp.title}</div>
-                    <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>{bp.subtitle}</div>
-                    <pre
-                      className="font-mono-tech"
-                      style={{
-                        marginTop: 10,
-                        padding: 8,
-                        borderRadius: 8,
-                        background: '#020617',
-                        fontSize: 10.5,
-                        color: '#cbd5e1',
-                        overflowX: 'auto',
-                      }}
-                    >
-                      {bp.yamlPreview}
-                    </pre>
-                    <button
-                      disabled={built}
-                      onClick={() => {
-                        deployBlueprint(bp.id);
-                        solarpunkAudio.playChime(true);
-                      }}
-                      style={{
-                        marginTop: 12,
-                        width: '100%',
-                        padding: '9px 12px',
-                        borderRadius: 9,
-                        border: 'none',
-                        fontWeight: 800,
-                        cursor: built ? 'default' : 'pointer',
-                        background: built ? 'rgba(16,185,129,0.2)' : bp.accentColor,
-                        color: built ? '#34d399' : '#0f172a',
-                      }}
-                    >
-                      {built ? '✓ Villa Patricienne Déjà Active sur la Couronne' : `Déployer par Drones Solaires (${bp.modulesCount} modules)`}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* GRAND SOUK = BD01 catalogue (S2.2) */}
+      {soukModalOpen && <SoukCatalogue onClose={() => setSoukModalOpen(false)} />}
+      <MissionHost />
 
       {/* IN-WORLD LIVE ARCHITECT PANEL ([B] + Voice [Mic] inspired by Spellthorn) */}
       {builderOpen && (
@@ -1354,4 +1273,9 @@ const buildBtnStyle: React.CSSProperties = {
   fontSize: 12,
   fontWeight: 700,
   cursor: 'pointer',
+};
+
+const MissionHost: React.FC = () => {
+  const open = useWorldStore((s) => s.missionOpen);
+  return open ? <MissionControl onClose={() => useWorldStore.getState().setMissionOpen(false)} /> : null;
 };
