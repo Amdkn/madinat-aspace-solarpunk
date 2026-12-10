@@ -21,14 +21,15 @@ export const SourceBadge: React.FC = () => {
   const live = connection === 'live' && !simulated;
   const waiting = waitingAgentsOf(snapshot).length;
   const agents = snapshot?.agents.length ?? 0;
+  const name = source === 'agentOffice' ? 'Agent Office' : 'Cubefarm';
   const color = simulated ? '#fbbf24' : live ? '#34d399' : connection === 'error' ? '#f87171' : '#94a3b8';
   const label = simulated
     ? 'SIMULÉ · aucune donnée réelle'
     : live
-      ? `LIVE · Cubefarm${snapshot?.demo ? ' (démo)' : ''} · ${snapshot?.floors.length ?? 0} étages · ${agents} agents · ${waiting} en attente`
+      ? `LIVE · ${name}${snapshot?.demo ? ' (démo)' : ''} · ${snapshot?.floors.length ?? 0} étages · ${agents} agents · ${waiting} en attente`
       : connection === 'error'
-        ? `HORS LIGNE · ${detail ?? 'Cubefarm injoignable'}`
-        : `CONNEXION · ${detail ?? 'Cubefarm'}`;
+        ? `HORS LIGNE · ${detail ?? `${name} injoignable`}`
+        : `CONNEXION · ${detail ?? name}`;
   return (
     <div
       data-testid="source-badge"

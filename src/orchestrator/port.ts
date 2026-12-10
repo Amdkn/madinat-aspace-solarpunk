@@ -2,12 +2,12 @@
 // (pavillons, pupitres, Gong); adapters translate an orchestrator (simulated, Cubefarm, later Agent Office) into it.
 
 /** Where the state on screen comes from. Anything 'simulated' is shown with the SIMULÉ badge (F-01, F-02). */
-export type OrchestratorSource = 'simulated' | 'cubefarm';
+export type OrchestratorSource = 'simulated' | 'cubefarm' | 'agentOffice';
 
 export type ConnectionState = 'offline' | 'connecting' | 'live' | 'error';
 
 /** Why an agent is waiting for the founder (N jumps to the oldest one, F-04). */
-export type WaitReason = 'pr-ready' | 'qa-needs-human' | 'error' | 'sign-in' | 'hire-request';
+export type WaitReason = 'pr-ready' | 'qa-needs-human' | 'error' | 'sign-in' | 'hire-request' | 'needs-input';
 
 /** One agent, as Madinat shows it at a pupitre. */
 export interface MadinatAgent {

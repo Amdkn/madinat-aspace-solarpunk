@@ -45,7 +45,7 @@ export const LiveDeck: React.FC<{ dept: SolarDepartment }> = ({ dept }) => {
   if (!floor) {
     return (
       <div style={{ padding: 28, color: '#cbd5e1', fontSize: 14 }} data-testid="live-deck-empty">
-        Aucun étage n°{floorNo} chez l’orchestrateur : ce pavillon n’a pas encore de dépôt. Ajoute un étage dans Cubefarm pour l’ouvrir.
+        Aucun étage n°{floorNo} chez l’orchestrateur : ce pavillon n’a pas encore de dépôt. Ajoute un étage chez l’orchestrateur pour l’ouvrir.
       </div>
     );
   }

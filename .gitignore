@@ -3,3 +3,4 @@ dist/
 public/city_source.glb
 *.log
 .madinat-home/
+.env

@@ -5,6 +5,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { gatewayWs } from '../../orchestrator/useOrchestrator';
+import { termPath } from '../../orchestrator/commands';
 
 type TermMsg = { t: 'snapshot'; data: string; cols: number; rows: number; live: boolean } | { t: 'data'; data: string } | { t: 'size'; cols: number; rows: number } | { t: 'live'; live: boolean };
 
@@ -31,7 +32,7 @@ export const LiveTerminal: React.FC<{ agentId: string; height?: number; readOnly
     } catch {
       /* not laid out yet */
     }
-    const ws = new WebSocket(gatewayWs(`/cf/ws/term?agent=${encodeURIComponent(agentId)}`));
+    const ws = new WebSocket(gatewayWs(termPath(agentId)));
     const sendSize = () => {
       if (ws.readyState === WebSocket.OPEN && !readOnly) ws.send(JSON.stringify({ t: 'resize', cols: term.cols, rows: term.rows }));
     };

@@ -1,7 +1,8 @@
-// Which orchestrator Madinat reads, and its latest snapshot. Choose with ?orchestrator=cubefarm&cubefarm=<ws url>, or
+// Which orchestrator Madinat reads, and its latest snapshot. Choose with ?orchestrator=cubefarm|agentOffice (&cubefarm=<ws url>), or
 // VITE_ORCHESTRATOR / VITE_CUBEFARM_WS at build time. Without one, the simulated adapter runs (badge SIMULÉ).
 import { create } from 'zustand';
 import { SOLAR_DEPARTMENTS, type DepartmentStream, type SolarDepartment } from '../data/madinatOntology.ts';
+import { agentOfficeAdapter } from './agentOfficeAdapter.ts';
 import { cubefarmAdapter } from './cubefarmAdapter.ts';
 import type { ConnectionState, MadinatAgent, OrchestratorPort, OrchestratorSnapshot, OrchestratorSource } from './port.ts';
 import { simulatedAdapter } from './simulatedAdapter.ts';
@@ -22,7 +23,7 @@ export const useOrchestrator = create<OrchestratorState>(() => ({
 
 /** What the Madinat gateway (gateway/server.mjs) says it serves; absent on a static host (Vercel): simulated. */
 export interface GatewayConfig {
-  orchestrator: 'simulated' | 'cubefarm';
+  orchestrator: 'simulated' | 'cubefarm' | 'agentOffice';
   demo: boolean;
   bethQuietHours: [number, number];
   bethQuietNow?: boolean;
@@ -57,6 +58,7 @@ async function pickAdapter(): Promise<OrchestratorPort> {
     const url = q.get('cubefarm') ?? env.VITE_CUBEFARM_WS ?? gatewayWs('/cf/ws');
     return cubefarmAdapter(url);
   }
+  if (kind === 'agentOffice') return agentOfficeAdapter();
   return simulatedAdapter;
 }
 
@@ -88,6 +90,7 @@ const WAIT_LABEL: Record<NonNullable<MadinatAgent['waiting']>['reason'], string>
   error: 'EN ERREUR',
   'sign-in': 'CONNEXION REQUISE',
   'hire-request': 'EMBAUCHE À VALIDER',
+  'needs-input': 'QUESTION POUR TOI',
 };
 
 export function agentToStream(a: MadinatAgent): DepartmentStream {

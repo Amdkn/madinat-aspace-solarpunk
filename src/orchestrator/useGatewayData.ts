@@ -129,7 +129,13 @@ export function usePoll<T>(path: string | null, everyMs = 5000): [T | null, () =
   return [data, () => setTick((n) => n + 1), failed];
 }
 
-export const usePortfolio = () => usePoll<Portfolio>('/api/portfolio', 5000);
+/** Client pavilion mode (S5.3, F-52): `?client=OMK` shows only that company's tower and figures. */
+export const CLIENT_ID = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('client')?.toUpperCase() ?? null : null;
+export const usePortfolio = () => {
+  const [data, bump, failed] = usePoll<Portfolio>('/api/portfolio', 5000);
+  const shown = data && CLIENT_ID ? { ...data, companies: data.companies.filter((c) => c.id.toUpperCase() === CLIENT_ID) } : data;
+  return [shown, bump, failed] as const;
+};
 export const useScorecard = (week?: number) => usePoll<Scorecard>(`/api/scorecard${week ? `?week=${week}` : ''}`, 8000);
 export const useGuards = () => usePoll<Guards>('/api/guards', 6000);
 export const useEvents = () => usePoll<{ events: GatewayEvent[] }>('/api/events', 5000);

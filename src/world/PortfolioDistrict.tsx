@@ -115,7 +115,7 @@ const CompanyTower: React.FC<{ c: PortfolioCompany; demo: boolean }> = ({ c, dem
       </Text>
       {c.waiting > 0 && (
         <Text font={MADINAT_FONT} position={[0, 1.2 + h + 7.4, 0]} fontSize={1.5} color="#fde047" outlineWidth={0.06} outlineColor="#020617" anchorX="center">
-          {`🙋 ${c.waiting} t’attend${c.waiting > 1 ? 'ent' : ''}`}
+          {`► ${c.waiting} t’attend${c.waiting > 1 ? 'ent' : ''}`}
         </Text>
       )}
     </group>

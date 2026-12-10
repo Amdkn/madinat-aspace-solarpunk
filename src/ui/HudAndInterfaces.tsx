@@ -5,6 +5,7 @@ import { LivePhone } from './live/LivePhone';
 import { LiveWorkstation } from './live/LiveWorkstation';
 import { SoukCatalogue } from './live/SoukCatalogue';
 import { ArchitectToIssue } from './live/ArchitectToIssue';
+import { PresenceChip } from './live/PresencePanel';
 import { GuardChips, MissionControl, openMission } from './live/MissionControl';
 import {
   Building2,
@@ -22,6 +23,7 @@ import {
 } from '../data/madinatOntology';
 import { DepartmentCommandDeck } from './DepartmentCommandDeck';
 import { useWorldStore } from '../store/useWorldStore';
+import { CLIENT_ID } from '../orchestrator/useGatewayData';
 import { solarpunkAudio } from '../audio/solarpunkAudio';
 import { LIVE_WORLD_TELEMETRY, WORLD_LAYOUT } from '../world/worldLayout';
 
@@ -266,6 +268,12 @@ export const TopTrimodalBar: React.FC = () => {
           🛰 Mission [M]
         </button>
         <GuardChips />
+        <PresenceChip />
+        {CLIENT_ID && (
+          <span data-testid="client-badge" title="Mode pavillon client : seule cette entreprise est affichée" style={{ background: 'rgba(34,211,238,0.16)', border: '1px solid #22d3ee', color: '#a5f3fc', padding: '3px 8px', borderRadius: 7, fontSize: 11, fontWeight: 800, whiteSpace: 'nowrap' }}>
+            🏛 Pavillon {CLIENT_ID}
+          </span>
+        )}
 
         {/* Sun Cycle Selector */}
         <select

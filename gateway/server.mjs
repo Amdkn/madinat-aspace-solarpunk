@@ -9,6 +9,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { AgentOfficeMirror } from './agentOffice.mjs';
 import { CubefarmMirror } from './mirror.mjs';
 import { classifyCommand, cycleWeek, isQuietHour, jerryHolds, JERRY_GAUGES, scorecard } from './rules.mjs';
 import { sha256, Tape } from './tape.mjs';
@@ -22,6 +23,7 @@ const DIST = path.join(ROOT, 'dist');
 const CUBEFARM = env.CUBEFARM_URL ? new URL(env.CUBEFARM_URL) : null;
 const AGENT_OFFICE = env.AGENT_OFFICE_URL ? new URL(env.AGENT_OFFICE_URL) : null;
 const PASSWORD = env.MADINAT_PASSWORD ?? '';
+const AO_PASSWORD = env.AGENT_OFFICE_PASSWORD ?? '';
 const TZ = env.MADINAT_TZ ?? 'Europe/Paris';
 const QUIET = (env.BETH_HOURS ?? '0-5').split('-').map(Number);
 const BETH_FORCE = env.BETH_FORCE ?? ''; // 'on' | 'off' for tests; '' = the clock decides
@@ -41,7 +43,16 @@ const readJson = (file, fallback) => (fs.existsSync(file) ? JSON.parse(fs.readFi
 const plan = () => readJson(path.join(ROOT, 'gateway', 'plan.json'), { tactics: [] });
 const portfolio = () => readJson(path.join(HOME, 'portfolio.json'), readJson(path.join(ROOT, 'gateway', 'portfolio.json'), { companies: [] }));
 
+const aoMirror = AGENT_OFFICE && AO_PASSWORD ? new AgentOfficeMirror(AGENT_OFFICE.href, AO_PASSWORD) : null;
+const ORCHESTRATOR = CUBEFARM ? 'cubefarm' : aoMirror ? 'agentOffice' : 'simulated';
 const mirror = CUBEFARM ? new CubefarmMirror(`${CUBEFARM.protocol === 'https:' ? 'wss' : 'ws'}://${CUBEFARM.host}/ws`, path.join(HOME, 'events.jsonl')) : null;
+// F-60: what the agents change on their own (merge, QA verdict, hire) gets an R10 receipt too, not only commands.
+const AGENT_RECEIPTS = new Set(['merge', 'qa-passed', 'qa-failed', 'hire']);
+if (mirror)
+  mirror.onFact = (f) => {
+    if (!AGENT_RECEIPTS.has(f.kind)) return;
+    tape.append({ actor: f.agent ? `agent:${f.agent}` : 'agent', action: f.kind, target: f.pr ? `${f.repo}#${f.pr}` : (f.repo ?? null), source: 'cubefarm', result: { status: 200, ok: true }, proof: sha256(JSON.stringify(f)) });
+  };
 
 // ---------- auth ----------
 const SECRET = (() => {
@@ -196,8 +207,8 @@ const server = http.createServer(async (req, res) => {
   try {
     if (p === '/api/config') {
       return send(res, 200, {
-        orchestrator: CUBEFARM ? 'cubefarm' : 'simulated',
-        agentOffice: !!AGENT_OFFICE,
+        orchestrator: ORCHESTRATOR,
+        agentOffice: !!aoMirror,
         demo: mirror?.state.demo ?? true,
         auth: !!PASSWORD,
         signedIn: authed(req),
@@ -282,6 +293,31 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { ok: true });
       }
     }
+    if (p === '/api/ao/snapshot') {
+      if (!aoMirror) return send(res, 503, { error: 'aucun Agent Office branché (AGENT_OFFICE_URL + AGENT_OFFICE_PASSWORD)' });
+      return send(res, 200, { live: aoMirror.live, version: aoMirror.version, snapshot: aoMirror.snapshot() });
+    }
+    if (p === '/api/ao/command' && req.method === 'POST') {
+      if (!aoMirror) return send(res, 503, { error: 'aucun Agent Office branché' });
+      const raw = await readBody(req, 64 << 10);
+      const b = parseJson(raw) ?? {};
+      const idem = req.headers['x-madinat-idem'] ? String(req.headers['x-madinat-idem']).slice(0, 120) : null;
+      if (tape.seen(idem)) return send(res, 409, { error: 'déjà fait : ce reçu existe (rejeu ignoré)', idem });
+      const request = { method: 'POST', path: p, bodySha256: sha256(raw) };
+      const reason = holdReason();
+      if (reason) {
+        const receipt = tape.append({ actor: actorOf(req), action: `ao-${b.t ?? '?'}`, target: b.workerId ?? null, source: 'agentOffice', request, idem, result: { status: 423, held: true, reason } });
+        return send(res, 423, { error: reason, receipt: receipt.hash });
+      }
+      try {
+        const what = aoMirror.command(b);
+        tape.append({ actor: actorOf(req), ...what, source: 'agentOffice', request, idem, result: { status: 200, ok: true } });
+        return send(res, 200, { ok: true });
+      } catch (e) {
+        tape.append({ actor: actorOf(req), action: `ao-${b.t ?? '?'}`, target: b.workerId ?? null, source: 'agentOffice', request, idem, result: { status: 400, ok: false, error: e.message } });
+        return send(res, 400, { error: e.message });
+      }
+    }
     if (p === '/api/presence') return send(res, 200, { visitors: [...visitors.values()].map((v) => v.view) });
     if (p.startsWith('/cf/')) {
       if (!CUBEFARM) return send(res, 503, { error: 'aucun Cubefarm branché (CUBEFARM_URL)' });
@@ -356,12 +392,40 @@ presenceWss.on('connection', (ws, req) => {
   });
 });
 
+// Agent Office terminals, in Cubefarm's /ws/term shape so Madinat's LiveTerminal reads both.
+const aoTermWss = new WebSocketServer({ noServer: true });
+aoTermWss.on('connection', (ws, req) => {
+  const workerId = new URL(req.url ?? '/', 'http://x').searchParams.get('agent') ?? '';
+  let bridge;
+  try {
+    bridge = aoMirror.attachTerm(workerId, (m) => ws.readyState === 1 && ws.send(JSON.stringify(m)));
+  } catch {
+    return ws.close();
+  }
+  ws.on('message', (buf) => {
+    let m;
+    try {
+      m = JSON.parse(String(buf));
+    } catch {
+      return;
+    }
+    try {
+      if (m.t === 'input') bridge.input(m.data);
+      else if (m.t === 'resize') bridge.resize(Number(m.cols) || 80, Number(m.rows) || 24);
+    } catch {
+      /* office gone */
+    }
+  });
+  ws.on('close', () => bridge.close());
+});
+
 server.on('upgrade', (req, socket, head) => {
   const p = new URL(req.url ?? '/', 'http://x').pathname;
   if (!authed(req)) return void socket.destroy();
   if (p === '/presence') return presenceWss.handleUpgrade(req, socket, head, (ws) => presenceWss.emit('connection', ws, req));
   if (p.startsWith('/cf/') && CUBEFARM) return proxyUpgrade(req, socket, head, CUBEFARM, req.url.slice(3));
   if (p.startsWith('/preview/') && CUBEFARM) return proxyUpgrade(req, socket, head, CUBEFARM, req.url);
+  if (p === '/ao-term' && aoMirror) return aoTermWss.handleUpgrade(req, socket, head, (ws) => aoTermWss.emit('connection', ws, req));
   if (p.startsWith('/ao/') && AGENT_OFFICE) return proxyUpgrade(req, socket, head, AGENT_OFFICE, req.url.slice(3));
   socket.destroy();
 });
@@ -392,6 +456,7 @@ async function bethTick() {
 }
 
 mirror?.start();
+aoMirror?.start();
 const bethTimer = setInterval(() => void bethTick(), 30_000);
 mirror?.onChange(() => {
   if (!mirror.bethChecked) {
@@ -402,7 +467,7 @@ mirror?.onChange(() => {
 
 server.listen(PORT, HOST, () => {
   console.log(`\n  🌇 Madinat gateway on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
-  console.log(`     orchestrator: ${CUBEFARM ? `Cubefarm ${CUBEFARM.origin}` : 'simulated'}${AGENT_OFFICE ? ` · Agent Office ${AGENT_OFFICE.origin}` : ''}`);
+  console.log(`     orchestrator: ${ORCHESTRATOR}${CUBEFARM ? ` · Cubefarm ${CUBEFARM.origin}` : ''}${AGENT_OFFICE ? ` · Agent Office ${AGENT_OFFICE.origin}${aoMirror ? '' : ' (proxy seul : AGENT_OFFICE_PASSWORD manquant)'}` : ''}`);
   console.log(`     home: ${HOME} · auth: ${PASSWORD ? 'password' : 'off (loopback only!)'} · Beth ${QUIET[0]}h–${QUIET[1]}h ${TZ}\n`);
   if (!PASSWORD && HOST !== '127.0.0.1' && HOST !== 'localhost') console.log('  ⚠ listening beyond loopback without MADINAT_PASSWORD: anyone can drive your agents\n');
 });
@@ -410,6 +475,7 @@ server.listen(PORT, HOST, () => {
 const shutdown = () => {
   clearInterval(bethTimer);
   mirror?.stop();
+  aoMirror?.stop();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 2000).unref();
 };

@@ -107,6 +107,7 @@ export class CubefarmMirror {
         for (const f of facts) {
           this.events.push(f);
           fs.appendFileSync(this.eventsFile, `${JSON.stringify(f)}\n`);
+          this.onFact?.(f);
         }
         for (const fn of this.listeners) fn();
       });

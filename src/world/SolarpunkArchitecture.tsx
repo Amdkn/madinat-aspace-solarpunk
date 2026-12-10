@@ -19,6 +19,7 @@ import {
 import { LIVE_TRAFFIC_CARS } from './CollisionEngine';
 import { ContactShadowDisc } from './ContactShadowDisc';
 import { PortfolioDistrict } from './PortfolioDistrict';
+import { RemoteVisitors } from './RemoteVisitors';
 import { ArticulatedCharacter } from './ArticulatedCharacter';
 import {
   AnimatedShibaDog,
@@ -1303,6 +1304,7 @@ export const SolarpunkCityScene: React.FC = () => {
       <OuterCrownBoulevardAndVillas />
       <InstancedBotanicalGarden />
       <PortfolioDistrict />
+      <RemoteVisitors />
     </group>
   );
 };
