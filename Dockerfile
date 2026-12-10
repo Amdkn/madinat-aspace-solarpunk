@@ -19,6 +19,8 @@ COPY --from=build /app/dist ./dist
 COPY gateway ./gateway
 # The gateway folds orchestrator frames with the same pure mappers as the browser (type-stripped at runtime).
 COPY src/orchestrator ./src/orchestrator
+# The volume must belong to the runtime user, or the first write (session key) fails with EACCES.
+RUN mkdir -p /data && chown node:node /data
 VOLUME ["/data"]
 EXPOSE 4480
 USER node

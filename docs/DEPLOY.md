@@ -90,6 +90,15 @@ AGENT_OFFICE_URL=http://127.0.0.1:4600 AGENT_OFFICE_PASSWORD=… npm run contrac
 
 Le second recrute un worker *shell* (aucun coût d'IA), tape une commande dans son terminal, vérifie la réponse, puis le renvoie.
 
+## Sécurité : ce que la passerelle garantit, et ce qu'elle ne garantit pas
+
+- **Mot de passe** : au-delà de 127.0.0.1, `MADINAT_PASSWORD` est obligatoire. La passerelle refuse de démarrer avec la valeur d'exemple `change-me`, et bloque une minute après 5 essais ratés.
+- **Sans mot de passe**, seuls les noms `localhost`, `127.0.0.1` et `[::1]` sont servis, contre le DNS rebinding. Ajoute tes propres noms avec `MADINAT_HOSTS`.
+- **CSRF** : toute écriture et tout websocket venant d'une autre origine est refusé (en-tête `Origin` comparé à l'hôte).
+- **Aperçus d'app (portails)** : l'app construite par un agent est servie sous `/preview/` sur la même origine que Madinat. Elle peut donc appeler la passerelle avec ta session. C'est un risque accepté : ces agents exécutent déjà du code sur la machine. Ne branche pas sur Madinat un dépôt dont tu ne maîtrises pas les dépendances.
+- **Mode pavillon client (`?client=OMK`)** : c'est un filtre d'affichage, pas une isolation. `/api/portfolio` et le snapshot contiennent toujours toutes les entreprises. Ne donne jamais le mot de passe de la passerelle à un client en comptant sur ce mode : montre-lui la Cité toi-même, ou déploie une passerelle à part pour lui.
+- **Agent Office** : il ne répond pas aux commandes. Le reçu R10 dit « envoyé » (statut 202), pas « réussi ». Seuls les messages aux agents et les embauches passent par lui ; les autres actions (merge, issues, QA) restent propres à Cubefarm et l'interface le signale.
+
 ## Sauvegarde
 
 Tout ce que Madinat possède est dans `MADINAT_HOME` (`/data` en Docker) :

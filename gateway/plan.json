@@ -125,7 +125,7 @@
    "id": "S4.1",
    "phase": "P4",
    "week": 11,
-   "done": false
+   "done": true
   },
   {
    "id": "S4.2",
@@ -143,13 +143,13 @@
    "id": "S4.4",
    "phase": "P4",
    "week": 11,
-   "done": false
+   "done": true
   },
   {
    "id": "S5.1",
    "phase": "P5",
    "week": 11,
-   "done": false
+   "done": true
   },
   {
    "id": "S5.2",
@@ -179,25 +179,25 @@
    "id": "S6.1",
    "phase": "P6",
    "week": 9,
-   "done": false
+   "done": true
   },
   {
    "id": "S6.2",
    "phase": "P6",
    "week": 10,
-   "done": false
+   "done": true
   },
   {
    "id": "S6.3",
    "phase": "P6",
    "week": 11,
-   "done": false
+   "done": true
   },
   {
    "id": "S6.4",
    "phase": "P6",
    "week": 12,
-   "done": false
+   "done": true
   }
  ]
 }

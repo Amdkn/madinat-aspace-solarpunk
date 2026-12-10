@@ -15,6 +15,12 @@ export class CommandError extends Error {
 const idem = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 export async function cf<T = unknown>(method: string, path: string, body?: unknown, opts: { quiet?: boolean } = {}): Promise<T> {
+  if (useOrchestrator.getState().source === 'agentOffice') {
+    // Agent Office takes prompts and new workers only; the Cubefarm-only actions say so instead of failing with 503.
+    const msg = 'Agent Office ne propose pas cette action (Cubefarm seulement)';
+    if (!opts.quiet) useWorldStore.getState().pushToast(`ⓘ ${msg}`);
+    throw new CommandError(msg, 501);
+  }
   const r = await fetch(`/cf${path}`, {
     method,
     credentials: 'same-origin',
@@ -76,7 +82,7 @@ export const commands = {
   rejectHire: (id: string, note = '') => cf('POST', `/api/requests/${id}/reject`, { note }),
   hire: (repoId: string, o: { name?: string; cli?: string; model?: string; effort?: string; host?: string; prompt?: string }) =>
     onAgentOffice()
-      ? ao({ t: 'spawn', kind: o.cli === 'shell' ? 'shell' : 'agent', prompt: o.prompt })
+      ? ao({ t: 'spawn', kind: o.cli === 'shell' ? 'shell' : 'agent', prompt: o.prompt, repoId })
       : cf('POST', `/api/repos/${repo(repoId)}/agents`, { name: o.name ?? '', cli: o.cli ?? '', model: o.model ?? '', effort: o.effort ?? '', host: o.host ?? '', look: '' }),
 };
 

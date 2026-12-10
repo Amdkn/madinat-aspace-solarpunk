@@ -23,6 +23,10 @@ const DIST = path.join(ROOT, 'dist');
 const CUBEFARM = env.CUBEFARM_URL ? new URL(env.CUBEFARM_URL) : null;
 const AGENT_OFFICE = env.AGENT_OFFICE_URL ? new URL(env.AGENT_OFFICE_URL) : null;
 const PASSWORD = env.MADINAT_PASSWORD ?? '';
+if (PASSWORD === 'change-me') {
+  console.error('MADINAT_PASSWORD vaut encore « change-me » : choisis un vrai mot de passe (.env).');
+  process.exit(1);
+}
 const AO_PASSWORD = env.AGENT_OFFICE_PASSWORD ?? '';
 const TZ = env.MADINAT_TZ ?? 'Europe/Paris';
 const QUIET = (env.BETH_HOURS ?? '0-5').split('-').map(Number);
@@ -73,6 +77,21 @@ function sessionOf(req) {
   return Number(exp) > Date.now() ? { name: Buffer.from(name, 'base64url').toString() } : null;
 }
 const authed = (req) => !PASSWORD || !!sessionOf(req);
+// Without a password only loopback names are served (DNS rebinding); MADINAT_HOSTS adds your own names.
+const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', ...String(env.MADINAT_HOSTS ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean)]);
+const hostOk = (req) => !!PASSWORD || ALLOWED_HOSTS.has(String(req.headers.host ?? '').replace(/:\d+$/, '').toLowerCase());
+/** CSRF: a browser always sends Origin on cross-site writes and websockets; it must be this very host. */
+const sameOrigin = (req) => {
+  const o = req.headers.origin;
+  if (o === undefined) return true; // curl, scripts, same-origin GET
+  try {
+    return new URL(o).host === req.headers.host;
+  } catch {
+    return false;
+  }
+};
+const loginTries = new Map();
+const interestHits = new Map();
 const actorOf = (req) => sessionOf(req)?.name ?? 'founder';
 
 // ---------- helpers ----------
@@ -204,6 +223,8 @@ function serveStatic(res, pathname) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://x');
   const p = url.pathname;
+  if (!hostOk(req)) return send(res, 421, 'hôte inconnu : ajoute-le à MADINAT_HOSTS');
+  if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req)) return send(res, 403, { error: 'origine refusée' });
   try {
     if (p === '/api/config') {
       return send(res, 200, {
@@ -219,10 +240,19 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (p === '/api/login' && req.method === 'POST') {
+      const ip = req.socket.remoteAddress ?? '?';
+      const t = loginTries.get(ip) ?? { n: 0, until: 0 };
+      if (Date.now() < t.until) return send(res, 429, { error: 'trop d’essais, réessaie dans une minute' });
       const b = parseJson(await readBody(req)) ?? {};
       const given = Buffer.from(String(b.password ?? ''));
       const want = Buffer.from(PASSWORD);
-      if (!PASSWORD || given.length !== want.length || !timingSafeEqual(given, want)) return send(res, 401, { error: 'mot de passe incorrect' });
+      if (!PASSWORD || given.length !== want.length || !timingSafeEqual(given, want)) {
+        t.n += 1;
+        if (t.n >= 5) Object.assign(t, { n: 0, until: Date.now() + 60_000 });
+        loginTries.set(ip, t);
+        return send(res, 401, { error: 'mot de passe incorrect' });
+      }
+      loginTries.delete(ip);
       const name = String(b.name ?? 'fondateur').slice(0, 40) || 'fondateur';
       const v = `${Buffer.from(name).toString('base64url')}|${Date.now() + 30 * 24 * 3600 * 1000}`;
       return send(res, 200, { ok: true, name }, { 'set-cookie': `madinat_sid=${encodeURIComponent(sign(v))}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}` });
@@ -233,10 +263,16 @@ const server = http.createServer(async (req, res) => {
       const b = parseJson(await readBody(req, 16 << 10)) ?? {};
       const entry = { at: new Date().toISOString(), tier: String(b.tier ?? '').slice(0, 20), company: String(b.company ?? '').slice(0, 120), contact: String(b.contact ?? '').slice(0, 160), note: String(b.note ?? '').slice(0, 1000) };
       if (!entry.contact) return send(res, 400, { error: 'contact requis' });
-      fs.appendFileSync(path.join(HOME, 'interests.jsonl'), `${JSON.stringify(entry)}\n`);
+      // Public endpoint: 3 requests a minute per address, a 5 MB file at most. Not an agent action, so no R10 receipt.
+      const ip = req.socket.remoteAddress ?? '?';
+      const recent = (interestHits.get(ip) ?? []).filter((at) => at > Date.now() - 60_000);
+      if (recent.length >= 3) return send(res, 429, { error: 'trop de demandes, réessaie dans une minute' });
+      interestHits.set(ip, [...recent, Date.now()]);
+      const file = path.join(HOME, 'interests.jsonl');
+      if (fs.existsSync(file) && fs.statSync(file).size > 5 << 20) return send(res, 507, { error: 'liste pleine, écris directement au fondateur' });
+      fs.appendFileSync(file, `${JSON.stringify(entry)}\n`);
       state.interests += 1;
       saveState();
-      tape.append({ actor: 'visitor', action: 'interest', target: entry.tier, request: { method: 'POST', path: p, bodySha256: sha256(JSON.stringify(entry)) }, result: { status: 200, ok: true } });
       return send(res, 200, { ok: true });
     }
     if (p.startsWith('/api/') || p.startsWith('/cf/') || p.startsWith('/ao/')) {
@@ -311,8 +347,9 @@ const server = http.createServer(async (req, res) => {
       }
       try {
         const what = aoMirror.command(b);
-        tape.append({ actor: actorOf(req), ...what, source: 'agentOffice', request, idem, result: { status: 200, ok: true } });
-        return send(res, 200, { ok: true });
+        // Agent Office has no reply to a command frame: the receipt says it was sent, not that it succeeded.
+        tape.append({ actor: actorOf(req), ...what, source: 'agentOffice', request, idem, result: { status: 202, ok: true, sent: true } });
+        return send(res, 202, { ok: true, sent: true });
       } catch (e) {
         tape.append({ actor: actorOf(req), action: `ao-${b.t ?? '?'}`, target: b.workerId ?? null, source: 'agentOffice', request, idem, result: { status: 400, ok: false, error: e.message } });
         return send(res, 400, { error: e.message });
@@ -376,7 +413,7 @@ presenceWss.on('connection', (ws, req) => {
     } else if (m.t === 'signal' && typeof m.to === 'string' && visitors.has(m.to)) {
       const to = visitors.get(m.to);
       if (to.ws.readyState === 1) to.ws.send(JSON.stringify({ t: 'signal', from: id, data: m.data }));
-    } else if (m.t === 'stroke' && Array.isArray(m.points) && m.points.length < 2000) {
+    } else if (m.t === 'stroke' && Array.isArray(m.points) && m.points.length <= 4000) {
       const stroke = { by: v.view.name, color: String(m.color ?? '#0f172a').slice(0, 20), points: m.points.filter((n) => typeof n === 'number').slice(0, 4000) };
       state.whiteboard.push(stroke);
       if (state.whiteboard.length > 400) state.whiteboard.shift();
@@ -421,7 +458,7 @@ aoTermWss.on('connection', (ws, req) => {
 
 server.on('upgrade', (req, socket, head) => {
   const p = new URL(req.url ?? '/', 'http://x').pathname;
-  if (!authed(req)) return void socket.destroy();
+  if (!hostOk(req) || !sameOrigin(req) || !authed(req)) return void socket.destroy();
   if (p === '/presence') return presenceWss.handleUpgrade(req, socket, head, (ws) => presenceWss.emit('connection', ws, req));
   if (p.startsWith('/cf/') && CUBEFARM) return proxyUpgrade(req, socket, head, CUBEFARM, req.url.slice(3));
   if (p.startsWith('/preview/') && CUBEFARM) return proxyUpgrade(req, socket, head, CUBEFARM, req.url);

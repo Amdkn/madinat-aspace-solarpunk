@@ -49,12 +49,15 @@ export class AgentOfficeMirror {
         return;
       }
       const wsUrl = `${this.base.protocol === 'https:' ? 'wss' : 'ws'}://${this.base.host}/ws`;
-      const ws = new WebSocket(wsUrl, { headers: { cookie: this.cookie, origin: this.base.origin } });
+      const ws = new WebSocket(wsUrl, { headers: { cookie: this.cookie, origin: this.base.origin }, handshakeTimeout: 10000 });
       this.ws = ws;
       ws.on('open', () => this.log(`agent-office: connected to ${wsUrl}`));
       ws.on('unexpected-response', (_req, res) => {
         this.log(`agent-office: websocket refused (${res.statusCode})`);
         if (res.statusCode === 401) this.cookie = null;
+        // With this listener ws no longer aborts by itself: end the attempt so 'close' schedules the retry.
+        res.resume();
+        ws.terminate();
       });
       ws.on('message', (buf) => {
         let m;
@@ -66,6 +69,8 @@ export class AgentOfficeMirror {
         if (m.t === 'welcome') {
           this.live = true;
           this.version = m.version;
+          // After a reconnect, open browser terminals must be attached again or they go silent.
+          for (const id of this.terms.keys()) ws.send(JSON.stringify({ t: 'worker.attach', workerId: id }));
         }
         if ((m.t === 'term.snapshot' || m.t === 'term.data') && this.terms.has(m.workerId)) {
           for (const fn of this.terms.get(m.workerId)) fn(m);
@@ -95,6 +100,10 @@ export class AgentOfficeMirror {
         return { action: 'message-agent', target: `ao/workers/${body.workerId}` };
       }
       case 'spawn': {
+        // The mirror stands on one floor: a hire meant for another floor would land on the wrong repo.
+        const here = this.state.floors.find((f) => f.id === this.state.here);
+        const hereRepo = here ? (here.repo ?? here.name) : null;
+        if (body.repoId && hereRepo && body.repoId !== hereRepo) throw new Error(`Agent Office est sur l’étage ${hereRepo}, pas ${body.repoId}`);
         const deskId = freeDesk(this.state.workers.values());
         if (!deskId) throw new Error('plus de bureau libre');
         const kind = body.kind === 'shell' ? 'shell' : 'agent';
@@ -112,9 +121,10 @@ export class AgentOfficeMirror {
       if (m.t === 'term.snapshot') sendToBrowser({ t: 'snapshot', data: m.data, cols: m.cols, rows: m.rows, live: this.state.workers.get(workerId)?.status === 'working' });
       else sendToBrowser({ t: 'data', data: m.data });
     };
+    if (!this.state.workers.has(workerId)) throw new Error('worker inconnu');
+    this.send({ t: 'worker.attach', workerId });
     if (!this.terms.has(workerId)) this.terms.set(workerId, new Set());
     this.terms.get(workerId).add(fn);
-    this.send({ t: 'worker.attach', workerId });
     return {
       input: (data) => this.send({ t: 'term.input', workerId, data: String(data).slice(0, 4096) }),
       resize: (cols, rows) => this.send({ t: 'term.resize', workerId, cols, rows }),

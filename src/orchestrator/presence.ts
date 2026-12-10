@@ -54,7 +54,7 @@ const send = (m: unknown) => {
 export function startPresence(name: string, zone: () => string) {
   // Read-only probe for tests and support: signaling and connection state of each voice peer.
   (window as unknown as { __madinatVoice: () => unknown }).__madinatVoice = () =>
-    Object.fromEntries(Object.entries(peers).map(([id, p]) => [id, { sig: p.pc.signalingState, conn: p.pc.connectionState }]));
+    ({ peers: Object.fromEntries(Object.entries(peers).map(([id, p]) => [id, { sig: p.pc.signalingState, conn: p.pc.connectionState }])), errors: voiceErrors.slice(-5) });
   zoneOf = zone;
   if (ws) return;
   const open = () => {
@@ -136,7 +136,10 @@ function onMessage(m: Record<string, unknown>) {
       usePresence.setState({ chat: [...st.chat, { from: m.from as string, text: m.text as string, at: m.at as number }].slice(-80) });
       break;
     case 'signal':
-      void onSignal(m.from as string, m.data as SignalData);
+      onSignal(m.from as string, m.data as SignalData).catch((e) => {
+        voiceErrors.push(String(e));
+        console.warn('voice: signal failed', e);
+      });
       break;
   }
 }
@@ -148,7 +151,8 @@ export async function clearBoard() {
 }
 
 // ---------- voice: WebRTC mesh, signaled through the gateway ----------
-type SignalData = { sdp?: RTCSessionDescriptionInit; ice?: RTCIceCandidateInit; ring?: boolean };
+type SignalData = { sdp?: RTCSessionDescriptionInit; ice?: RTCIceCandidateInit; ring?: boolean; bye?: boolean };
+const voiceErrors: string[] = [];
 interface Peer {
   pc: RTCPeerConnection;
   audio: HTMLAudioElement;
@@ -196,7 +200,11 @@ async function callIfOfferer(id: string, ring = false) {
 
 async function onSignal(from: string, data: SignalData) {
   if (!usePresence.getState().voiceOn) return;
+  if (data.bye) return dropPeer(from);
   if (data.ring) return callIfOfferer(from);
+  // A new offer means the other side started a fresh connection: never reuse a stale one for it.
+  if (data.sdp?.type === 'offer' && peers[from] && peers[from].pc.signalingState !== 'stable') dropPeer(from);
+  if (data.sdp?.type === 'offer' && peers[from]?.pc.remoteDescription) dropPeer(from);
   const { pc } = peer(from);
   if (data.sdp) {
     await pc.setRemoteDescription(data.sdp);
@@ -222,7 +230,10 @@ export async function setVoice(on: boolean): Promise<string | null> {
     for (const id of Object.keys(visitors)) if (id !== you) await callIfOfferer(id, true);
   } else {
     usePresence.setState({ voiceOn: false });
-    for (const id of Object.keys(peers)) dropPeer(id);
+    for (const id of Object.keys(peers)) {
+      send({ t: 'signal', to: id, data: { bye: true } });
+      dropPeer(id);
+    }
     mic?.getTracks().forEach((t) => t.stop());
     mic = null;
   }
