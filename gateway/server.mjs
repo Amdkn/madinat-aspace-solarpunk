@@ -4,6 +4,7 @@
 // and the shared whiteboard. Run: node --experimental-strip-types gateway/server.mjs (npm run gateway).
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
+import { readV6Projection } from './v6Workgraph.mjs';
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
@@ -277,6 +278,16 @@ const server = http.createServer(async (req, res) => {
     }
     if (p.startsWith('/api/') || p.startsWith('/cf/') || p.startsWith('/ao/')) {
       if (!authed(req)) return send(res, 401, { error: 'connexion requise' });
+    }
+    if (p === '/api/v6/workgraph') {
+      const headers = { 'cache-control': 'private, no-store', 'vary': 'Cookie' };
+      if (req.method !== 'GET') return send(res, 405, { error: 'lecture seule' }, { ...headers, allow: 'GET' });
+      if (!PASSWORD || !sessionOf(req)) return send(res, 401, { error: 'session protégée requise' }, headers);
+      const endpoint = env.V6_WORKGRAPH_URL;
+      const credential = env.V6_WORKGRAPH_TOKEN;
+      if (!endpoint || !credential) return send(res, 503, { error: 'source V6 non configurée' }, headers);
+      try { return send(res, 200, await readV6Projection(endpoint, credential), headers); }
+      catch { return send(res, 502, { error: 'source V6 indisponible' }, headers); }
     }
     if (p === '/api/me') return send(res, 200, { name: actorOf(req) });
     if (p === '/api/tape') {
