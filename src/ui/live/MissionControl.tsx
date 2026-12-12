@@ -2,6 +2,7 @@
 // Every figure here comes from the orchestrator snapshot or the gateway (/api/*). Without a gateway the panel
 // says so instead of showing invented numbers.
 import React, { useEffect, useState } from 'react';
+import { V6WorkgraphPanel } from './V6WorkgraphPanel';
 import { useGateway, useOrchestrator, waitingAgentsOf } from '../../orchestrator/useOrchestrator';
 import {
   type GatewayEvent,
@@ -83,7 +84,7 @@ const NoGateway: React.FC<{ failed?: boolean }> = ({ failed = true }) =>
     <div style={{ ...card, color: '#94a3b8', fontSize: 12.5 }}>Chargement depuis la passerelle…</div>
   );
 
-export type Tab = 'vue' | 'score' | 'events' | 'tape' | 'gardiens';
+export type Tab = 'vue' | 'score' | 'events' | 'tape' | 'gardiens' | 'workgraph-v6';
 let nextTab: Tab = 'vue';
 /** Opens Mission Control on a given tab (HUD chips, keyboard). */
 export function openMission(tab: Tab = 'vue') {
@@ -92,6 +93,7 @@ export function openMission(tab: Tab = 'vue') {
 }
 const TABS: { id: Tab; label: string }[] = [
   { id: 'vue', label: '🛰 Vue' },
+  { id: 'workgraph-v6', label: 'WorkGraph V6' },
   { id: 'score', label: '🎯 12WY' },
   { id: 'events', label: '📜 Événements' },
   { id: 'tape', label: '🧾 Reçus R10' },
@@ -134,6 +136,7 @@ export const MissionControl: React.FC<{ onClose: () => void }> = ({ onClose }) =
         </div>
         <div style={{ flex: 1, overflowY: 'auto', marginTop: 14 }}>
           {tab === 'vue' && <Overview />}
+          {tab === 'workgraph-v6' && <V6WorkgraphPanel />}
           {tab === 'score' && <ScoreTab />}
           {tab === 'events' && <EventsTab />}
           {tab === 'tape' && <TapeTab />}
