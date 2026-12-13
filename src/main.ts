@@ -15,7 +15,15 @@ import { Hud } from './ui/hud';
 const SAVE_KEY = 'madinat-ultimate-v2';
 const params = new URLSearchParams(location.search);
 
-let state: CityState = (!params.has('fresh') && deserialize(localStorage.getItem(SAVE_KEY) ?? '')) || createCity(Number(params.get('seed')) || 1447);
+// Storage can be missing or throw (sandboxed frames, private mode): the city still runs, it just won't persist.
+const store = {
+  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* not persisted */ } },
+  del: (k: string) => { try { localStorage.removeItem(k); } catch { /* ignore */ } },
+};
+const setUrl = (q: string) => { try { history.replaceState(null, '', q || location.pathname); } catch { /* sandboxed */ } };
+
+let state: CityState = (!params.has('fresh') && deserialize(store.get(SAVE_KEY) ?? '')) || createCity(Number(params.get('seed')) || 1447);
 if (params.has('hour')) state.minutes = Math.floor(state.minutes / 1440) * 1440 + Number(params.get('hour')) * 60;
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -62,7 +70,7 @@ const hud = new Hud({
   clearLive: () => {
     state.work = state.work.filter((w) => w.source !== 'live');
     hud.liveRepo = null;
-    history.replaceState(null, '', location.pathname);
+    setUrl('');
   },
   exportJournal: () => {
     const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), journal: state.journal, shipped: state.shipped }, null, 2)], { type: 'application/json' });
@@ -72,8 +80,10 @@ const hud = new Hud({
     a.click();
   },
   reset: () => {
-    localStorage.removeItem(SAVE_KEY);
-    location.search = '?fresh=1';
+    store.del(SAVE_KEY);
+    state = createCity(Date.now() % 100000);
+    hud.liveRepo = null;
+    hud.toast('Nouvelle cité fondée.');
   },
   toggleAutoMerge: () => (state.autoMerge = !state.autoMerge),
 });
@@ -90,7 +100,7 @@ async function loadLive(raw: string): Promise<void> {
     ingestLive(state, items);
     hud.liveRepo = repo;
     hud.toast(`LIVE : ${items.length} issues/PR de ${repo} réparties sur les pavillons.`);
-    history.replaceState(null, '', `?live=${encodeURIComponent(repo)}`);
+    setUrl(`?live=${encodeURIComponent(repo)}`);
   } catch (e) {
     hud.liveError = `Lecture impossible : ${(e as Error).message}`;
   }
@@ -111,7 +121,7 @@ function setArchitect(on: boolean): void {
 // ---------- input ----------
 const canvas = renderer.domElement;
 canvas.addEventListener('click', () => {
-  if (!architect && !hud.panel) canvas.requestPointerLock?.();
+  if (!architect && !hud.panel) Promise.resolve(canvas.requestPointerLock?.()).catch(() => { /* drag with right button instead */ });
 });
 document.addEventListener('mousemove', (e) => {
   if (document.pointerLockElement === canvas || (e.buttons & 2) !== 0) {
@@ -274,7 +284,7 @@ function loop(): void {
   saveTimer += dt;
   if (saveTimer > 10) {
     saveTimer = 0;
-    localStorage.setItem(SAVE_KEY, serialize({ ...state, work: state.work.filter((w) => w.source === 'sim') }));
+    store.set(SAVE_KEY, serialize({ ...state, work: state.work.filter((w) => w.source === 'sim') }));
   }
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
