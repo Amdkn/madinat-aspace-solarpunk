@@ -1,0 +1,283 @@
+// Composition root: wires the Civilization Engine (domain), the LIVE adapter and the three.js world + HUD.
+
+import * as THREE from 'three';
+import './style.css';
+import { LANDMARKS, RINGS, angleOf, radiusOf, zoneAt } from './domain/layout';
+import { PAVILIONS, type PavilionId } from './domain/ontology';
+import { commissionEnclave, createCity, decideOne, deserialize, grantBatchGo, hourOf, ingestLive, serialize, tick, type CityState } from './domain/sim';
+import { fetchLive, parseRepo } from './adapters/github';
+import { buildCity } from './world/city';
+import { Actors } from './world/actors';
+import { Player, type Input } from './world/player';
+import { Sky } from './world/sky';
+import { Hud } from './ui/hud';
+
+const SAVE_KEY = 'madinat-ultimate-v2';
+const params = new URLSearchParams(location.search);
+
+let state: CityState = (!params.has('fresh') && deserialize(localStorage.getItem(SAVE_KEY) ?? '')) || createCity(Number(params.get('seed')) || 1447);
+if (params.has('hour')) state.minutes = Math.floor(state.minutes / 1440) * 1440 + Number(params.get('hour')) * 60;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.getElementById('app')!.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.2, 2000);
+const sky = new Sky(scene);
+const city = buildCity();
+scene.add(city.root);
+const actors = new Actors(city.desks, city.lamps, state.agents.length);
+scene.add(actors.group);
+const player = new Player();
+scene.add(player.group);
+
+const input: Input = { keys: new Set(), yaw: 0, pitch: 0.22, zoom: 1 };
+let architect = false;
+let pendingOffer = 'MKT-02';
+const ghost = new THREE.Mesh(new THREE.BoxGeometry(12, 10, 12), new THREE.MeshBasicMaterial({ color: '#7fe3d6', wireframe: true }));
+ghost.visible = false;
+scene.add(ghost);
+
+const hud = new Hud({
+  setSpeed: (n) => (state.speed = n),
+  decide: (id, ok) => {
+    if (!decideOne(state, id, ok)) hud.toast("Plus assez d'attention : faites un GO groupé ou laissez la nuit vous reposer.");
+  },
+  batchGo: () => {
+    const n = grantBatchGo(state);
+    hud.toast(n ? `GO groupé : ${n} décisions.` : "Pas assez d'attention (2 pts requis).");
+  },
+  pickOffer: (id) => {
+    pendingOffer = id;
+    hud.open(null);
+    setArchitect(true);
+  },
+  loadLive: (raw) => void loadLive(raw),
+  clearLive: () => {
+    state.work = state.work.filter((w) => w.source !== 'live');
+    hud.liveRepo = null;
+    history.replaceState(null, '', location.pathname);
+  },
+  exportJournal: () => {
+    const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), journal: state.journal, shipped: state.shipped }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `madinat-journal-jour${Math.floor(state.minutes / 1440) + 1}.json`;
+    a.click();
+  },
+  reset: () => {
+    localStorage.removeItem(SAVE_KEY);
+    location.search = '?fresh=1';
+  },
+  toggleAutoMerge: () => (state.autoMerge = !state.autoMerge),
+});
+
+async function loadLive(raw: string): Promise<void> {
+  const repo = parseRepo(raw);
+  if (!repo) {
+    hud.liveError = 'Format attendu : owner/repo';
+    return;
+  }
+  hud.liveError = null;
+  try {
+    const items = await fetchLive(repo);
+    ingestLive(state, items);
+    hud.liveRepo = repo;
+    hud.toast(`LIVE : ${items.length} issues/PR de ${repo} réparties sur les pavillons.`);
+    history.replaceState(null, '', `?live=${encodeURIComponent(repo)}`);
+  } catch (e) {
+    hud.liveError = `Lecture impossible : ${(e as Error).message}`;
+  }
+}
+const liveParam = parseRepo(params.get('live'));
+if (liveParam) void loadLive(liveParam);
+
+function setArchitect(on: boolean): void {
+  architect = on;
+  ghost.visible = on;
+  document.body.classList.toggle('architect', on);
+  if (on) {
+    document.exitPointerLock?.();
+    hud.toast(`Mode Architecte — ${pendingOffer} : cliquez une parcelle dans la couronne ou la périphérie (B pour quitter).`);
+  }
+}
+
+// ---------- input ----------
+const canvas = renderer.domElement;
+canvas.addEventListener('click', () => {
+  if (!architect && !hud.panel) canvas.requestPointerLock?.();
+});
+document.addEventListener('mousemove', (e) => {
+  if (document.pointerLockElement === canvas || (e.buttons & 2) !== 0) {
+    input.yaw -= e.movementX * 0.0032;
+    input.pitch = THREE.MathUtils.clamp(input.pitch + e.movementY * 0.0024, -0.35, 1.2);
+  }
+});
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('wheel', (e) => (input.zoom = THREE.MathUtils.clamp(input.zoom * (e.deltaY > 0 ? 1.1 : 0.9), 0.5, 4)), { passive: true });
+
+const ray = new THREE.Raycaster();
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const mouse = new THREE.Vector2();
+function groundUnderMouse(): THREE.Vector3 | null {
+  ray.setFromCamera(mouse, camera);
+  const hit = new THREE.Vector3();
+  return ray.ray.intersectPlane(groundPlane, hit) ? hit : null;
+}
+canvas.addEventListener('pointermove', (e) => {
+  mouse.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+});
+canvas.addEventListener('pointerdown', (e) => {
+  if (!architect || e.button !== 0) return;
+  const p = groundUnderMouse();
+  if (!p) return;
+  const ok = plotAllowed(p);
+  if (!ok) return hud.toast('Parcelle non constructible : choisissez la couronne extérieure ou la périphérie, hors avenues.');
+  commissionEnclave(state, pendingOffer, angleOf(p), radiusOf(p));
+  hud.toast('Plan déposé. La construction attend votre GO (irréversible).');
+  setArchitect(false);
+});
+
+function plotAllowed(p: THREE.Vector3): boolean {
+  const r = radiusOf(p);
+  const z = zoneAt(p);
+  const clearOfGates = Math.abs(p.x) > 12;
+  const clearOfOthers = state.enclaves.every((e) => {
+    const a = (e.angleDeg * Math.PI) / 180;
+    return Math.hypot(Math.cos(a) * e.r - p.x, -Math.sin(a) * e.r - p.z) > 16;
+  });
+  return (z === 'periphery' || (r > RINGS.villas.r - 10 && r < RINGS.city.r + 60)) && clearOfGates && clearOfOthers;
+}
+
+window.addEventListener('keydown', (e) => {
+  if ((e.target as HTMLElement).tagName === 'INPUT') return;
+  input.keys.add(e.code);
+  if (e.code === 'Tab') {
+    e.preventDefault();
+    hud.open('deck');
+  }
+  if (e.code === 'Escape') {
+    hud.open(null);
+    setArchitect(false);
+  }
+  if (e.code === 'KeyJ') hud.open('journal');
+  if (e.code === 'KeyP') hud.open('phone');
+  if (e.code === 'KeyH') hud.open('help');
+  if (e.code === 'KeyB') setArchitect(!architect);
+  if (e.code === 'Digit1') state.speed = 1;
+  if (e.code === 'Digit2') state.speed = 10;
+  if (e.code === 'Digit3') state.speed = 60;
+  if (e.code === 'Digit4') state.speed = 0;
+  if (e.code === 'KeyF') {
+    const msg = player.toggleVehicle(actors.tram.position);
+    if (msg) hud.toast(msg);
+  }
+  if (e.code === 'KeyE') interact();
+});
+window.addEventListener('keyup', (e) => input.keys.delete(e.code));
+window.addEventListener('blur', () => input.keys.clear());
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ---------- interactions ----------
+type Spot = { label: string; run: () => void };
+function nearbySpot(): Spot | null {
+  if (player.mode !== 'foot') return null;
+  const p = player.pos;
+  if (Math.hypot(p.x - LANDMARKS.gong.x, p.z - LANDMARKS.gong.z) < 5 || Math.hypot(p.x - LANDMARKS.ceoStation.x, p.z - LANDMARKS.ceoStation.z) < 4)
+    return { label: "E — Gong d'Or : Pont de commandement", run: () => hud.open('deck') };
+  if (Math.hypot(p.x - LANDMARKS.grandSouk.x, p.z - LANDMARKS.grandSouk.z) < 16) return { label: 'E — Grand Souk : catalogue BD01', run: () => hud.open('souk') };
+  if (zoneAt(p) === 'pavilions') {
+    const a = angleOf(p);
+    const pv = PAVILIONS.reduce((best, x) => (Math.abs(((x.angleDeg - a + 540) % 360) - 180) < Math.abs(((best.angleDeg - a + 540) % 360) - 180) ? x : best));
+    return { label: `E — ${pv.name}`, run: () => hud.open('pavilion', pv.id as PavilionId) };
+  }
+  return null;
+}
+function interact(): void {
+  const s = nearbySpot();
+  if (s) {
+    document.exitPointerLock?.();
+    s.run();
+  }
+}
+
+// ---------- loop ----------
+const clock = new THREE.Clock();
+let frame = 0;
+let saveTimer = 0;
+const camPos = new THREE.Vector3(0, 30, 260);
+const look = new THREE.Vector3();
+(window as unknown as { __madinat: unknown }).__madinat = { get state() { return state; }, player };
+
+function loop(): void {
+  const raw = clock.getDelta();
+  const dt = Math.min(0.05, raw); // physics and camera stay stable on slow frames
+  const time = clock.elapsedTime;
+  frame++;
+  tick(state, Math.min(0.5, raw)); // the economy keeps real time even when the GPU is slow
+  // Fixed-step physics: movement keeps real speed on slow GPUs instead of turning into slow motion.
+  const physicsDt = Math.min(0.25, raw);
+  const steps = Math.max(1, Math.ceil(physicsDt / (1 / 30)));
+  for (let i = 0; i < steps; i++) {
+    actors.update(state, physicsDt / steps, time);
+    player.update(input, physicsDt / steps, actors.tram.position, actors.tramAngle);
+  }
+
+  // Chase camera: in a car or glider the camera swings behind the heading.
+  if (['supercar', 'glider'].includes(player.mode) && !(document.pointerLockElement === canvas)) {
+    const want = player.vehicles.find((v) => v.pos.equals(player.pos))?.heading;
+    if (want !== undefined) input.yaw += Math.atan2(Math.sin(want + Math.PI - input.yaw), Math.cos(want + Math.PI - input.yaw)) * Math.min(1, dt * 3);
+  }
+  const rig = player.cameraRig();
+  const dist = rig.dist * input.zoom;
+  const target = new THREE.Vector3(player.pos.x, player.pos.y + 1.6, player.pos.z);
+  const desired = new THREE.Vector3(
+    target.x + Math.sin(input.yaw) * Math.cos(input.pitch) * dist,
+    Math.max(target.y + 0.4, target.y + rig.height * 0.3 + Math.sin(input.pitch) * dist),
+    target.z + Math.cos(input.yaw) * Math.cos(input.pitch) * dist,
+  );
+  camPos.lerp(desired, 1 - Math.exp(-dt * 10));
+  look.lerp(target, 1 - Math.exp(-dt * 14));
+  camera.position.copy(camPos);
+  camera.lookAt(look);
+
+  const night = sky.update(hourOf(state), player.pos, city.nightMaterials);
+  renderer.toneMappingExposure = 1.05 + night * 0.25;
+  const holo = city.dome.getObjectByName('holo');
+  if (holo) holo.rotation.y = time * 0.3;
+  city.gong.rotation.y = state.approvals.length ? Math.sin(time * 3) * 0.08 : 0;
+
+  if (architect) {
+    const p = groundUnderMouse();
+    if (p) {
+      ghost.position.set(p.x, 5, p.z);
+      ghost.rotation.y = (angleOf(p) * Math.PI) / 180;
+      (ghost.material as THREE.MeshBasicMaterial).color.set(plotAllowed(p) ? '#7fe3d6' : '#ef4444');
+    }
+  }
+  const spot = nearbySpot();
+  const veh = player.mode === 'foot' ? player.nearestVehicle() : null;
+  const nearTram = player.mode === 'foot' && actors.tram.position.distanceTo(player.pos) < 9;
+  hud.hint(architect ? 'Mode Architecte — clic : déposer l’enclave · B : quitter' : spot?.label ?? (veh ? 'F — prendre le véhicule' : nearTram ? 'F — monter dans le tram' : null));
+  hud.update(state, { x: player.pos.x, z: player.pos.z, heading: player.mode === 'foot' ? player.heading : input.yaw + Math.PI, mode: player.mode }, frame);
+
+  saveTimer += dt;
+  if (saveTimer > 10) {
+    saveTimer = 0;
+    localStorage.setItem(SAVE_KEY, serialize({ ...state, work: state.work.filter((w) => w.source === 'sim') }));
+  }
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+hud.open(params.has('nohelp') ? null : 'help');
+loop();

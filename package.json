@@ -1,0 +1,23 @@
+{
+  "name": "madinat-aspace-ultimate",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "description": "Madinat A'Space — Civilization Engine: a Solarpunk open world where a real company is run by agents.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173",
+    "test": "vitest run",
+    "verify": "node scripts/verify.mjs"
+  },
+  "dependencies": {
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.172.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0",
+    "vitest": "^3.0.5"
+  }
+}

@@ -1,0 +1,301 @@
+// L2 — Immersion engine: third-person avatar A0 and the five ways to move through Madinat
+// (on foot, solar supercar, lagoon hydrofoil, eVTOL, circular tram) plus the solar parachute.
+// Rules come from the domain layout: pedestrians cross water only on bridges, the glider stays on the lagoon,
+// cars stay out of the dome and the glass pavilions.
+
+import * as THREE from 'three';
+import { LANDMARKS, RINGS, navigableWater, polar, radiusOf, walkable, zoneAt, type Vec2 } from '../domain/layout';
+import { VEHICLES, type VehicleKind } from '../domain/ontology';
+import { MATERIALS } from './city';
+
+export interface Input {
+  keys: Set<string>;
+  yaw: number;
+  pitch: number;
+  zoom: number;
+}
+
+interface Vehicle {
+  kind: Exclude<VehicleKind, 'foot' | 'parachute' | 'tram'>;
+  mesh: THREE.Group;
+  pos: THREE.Vector3;
+  heading: number;
+  speed: number;
+  home: THREE.Vector3;
+}
+
+function groundY(p: Vec2): number {
+  const r = radiusOf(p);
+  if (r <= RINGS.dome.r) return 1;
+  if (zoneAt(p) === 'bridge') return 0.6;
+  return 0;
+}
+
+function buildAvatar(): THREE.Group {
+  const g = new THREE.Group();
+  const jacket = new THREE.MeshStandardMaterial({ color: '#f4f0e6', roughness: 0.55 });
+  const navy = new THREE.MeshStandardMaterial({ color: '#1f2a44', roughness: 0.7 });
+  const skin = new THREE.MeshStandardMaterial({ color: '#4a2e1f', roughness: 0.6 });
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.6, 4, 10), jacket);
+  torso.position.y = 1.25;
+  const legs = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.7, 4, 8), navy);
+  legs.position.y = 0.55;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 12), skin);
+  head.position.y = 1.86;
+  const shoulders = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.08, 0.3), MATERIALS.gold);
+  shoulders.position.y = 1.58;
+  g.add(torso, legs, head, shoulders);
+  g.traverse((o) => (o.castShadow = true));
+  return g;
+}
+
+function buildVehicle(kind: Vehicle['kind']): THREE.Group {
+  const g = new THREE.Group();
+  const body = new THREE.MeshStandardMaterial({ color: VEHICLES[kind].color, metalness: 0.6, roughness: 0.3 });
+  if (kind === 'supercar') {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.6, 4.6), body);
+    b.position.y = 0.55;
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.5, 2), MATERIALS.glass);
+    cab.position.set(0, 1.05, -0.2);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.1, 4.62), MATERIALS.gold);
+    stripe.position.y = 0.6;
+    g.add(b, cab, stripe);
+    for (const x of [-1, 1]) for (const z of [-1.5, 1.5]) {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.3, 14).rotateZ(Math.PI / 2), MATERIALS.obsidian);
+      w.position.set(x * 1.05, 0.38, z);
+      g.add(w);
+    }
+  } else if (kind === 'glider') {
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.5, 5), body);
+    hull.position.y = 0.9;
+    const foil = new THREE.Mesh(new THREE.BoxGeometry(3, 0.06, 0.6), MATERIALS.gold);
+    foil.position.set(0, 0.2, 1.2);
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.7, 0.1), MATERIALS.gold);
+    strut.position.set(0, 0.55, 1.2);
+    g.add(hull, foil, strut);
+  } else {
+    const cabin = new THREE.Mesh(new THREE.SphereGeometry(1.3, 20, 14), body);
+    cabin.scale.set(1, 0.8, 1.6);
+    cabin.position.y = 1.3;
+    const glass = new THREE.Mesh(new THREE.SphereGeometry(1.32, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2.4), MATERIALS.glass);
+    glass.scale.set(1, 0.8, 1.6);
+    glass.position.y = 1.35;
+    g.add(cabin, glass);
+    for (const [x, z] of [[-2.2, -1.8], [2.2, -1.8], [-2.2, 1.8], [2.2, 1.8]]) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(x), 0.12, 0.12), MATERIALS.gold);
+      arm.position.set(x / 2, 1.5, z);
+      const rotor = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.05, 20), new THREE.MeshStandardMaterial({ color: '#cfd8dc', transparent: true, opacity: 0.55 }));
+      rotor.position.set(x, 1.65, z);
+      rotor.name = 'rotor';
+      g.add(arm, rotor);
+    }
+  }
+  g.traverse((o) => (o.castShadow = true));
+  return g;
+}
+
+export class Player {
+  readonly avatar = buildAvatar();
+  readonly chute: THREE.Mesh;
+  readonly pos = new THREE.Vector3(LANDMARKS.spawn.x, 0, LANDMARKS.spawn.z);
+  private vy = 0;
+  heading = Math.PI;
+  mode: VehicleKind = 'foot';
+  vehicles: Vehicle[] = [];
+  private current: Vehicle | null = null;
+  readonly group = new THREE.Group();
+
+  constructor() {
+    const car = this.spawnVehicle('supercar', new THREE.Vector3(7, 0, 178), Math.PI);
+    void car;
+    const dock = polar(262, (RINGS.lagoon.boatMin + RINGS.lagoon.boatMax) / 2);
+    this.spawnVehicle('glider', new THREE.Vector3(dock.x, 0.15, dock.z), Math.PI / 2);
+    this.spawnVehicle('evtol', new THREE.Vector3(-14, 0, 176), Math.PI);
+    this.chute = new THREE.Mesh(
+      new THREE.SphereGeometry(4, 24, 8, 0, Math.PI * 2, 0, Math.PI / 3),
+      new THREE.MeshStandardMaterial({ color: '#f4efe3', side: THREE.DoubleSide, roughness: 0.8, emissive: '#c9a34e', emissiveIntensity: 0.08 }),
+    );
+    this.chute.position.y = 6;
+    this.chute.visible = false;
+    this.avatar.add(this.chute);
+    this.group.add(this.avatar);
+  }
+
+  private spawnVehicle(kind: Vehicle['kind'], pos: THREE.Vector3, heading: number): Vehicle {
+    const v: Vehicle = { kind, mesh: buildVehicle(kind), pos: pos.clone(), heading, speed: 0, home: pos.clone() };
+    v.mesh.position.copy(pos);
+    v.mesh.rotation.y = heading;
+    this.group.add(v.mesh);
+    this.vehicles.push(v);
+    return v;
+  }
+
+  /** Closest vehicle within reach, for the contextual "F" hint. */
+  nearestVehicle(): Vehicle | null {
+    let best: Vehicle | null = null;
+    let bd = 6;
+    for (const v of this.vehicles) {
+      const d = v.pos.distanceTo(this.pos);
+      if (d < bd) {
+        bd = d;
+        best = v;
+      }
+    }
+    return best;
+  }
+
+  /** F key: enter/exit vehicles, board the tram, or jump with the solar parachute from the eVTOL. */
+  toggleVehicle(tramPos: THREE.Vector3): string | null {
+    if (this.mode === 'parachute') return null;
+    if (this.mode === 'tram') {
+      this.mode = 'foot';
+      const out = polar(((Math.atan2(-this.pos.z, this.pos.x) * 180) / Math.PI), RINGS.tram.r + 5);
+      this.pos.set(out.x, 0, out.z);
+      return 'Descendu du tram.';
+    }
+    if (this.current) {
+      const v = this.current;
+      if (v.kind === 'evtol' && v.pos.y > 30) {
+        this.current = null;
+        this.mode = 'parachute';
+        this.pos.copy(v.pos).add(new THREE.Vector3(0, -2, 0));
+        this.vy = -2;
+        this.chute.visible = true;
+        v.pos.copy(v.home);
+        v.speed = 0;
+        return 'Saut ! Parachute solaire déployé — l’eVTOL rentre seul à sa base.';
+      }
+      if (v.kind === 'evtol' && v.pos.y > 2) return 'Posez l’eVTOL (C) ou montez au-dessus de 30 m pour sauter.';
+      this.current = null;
+      this.mode = 'foot';
+      const side = new THREE.Vector3(Math.cos(v.heading), 0, -Math.sin(v.heading)).multiplyScalar(2.6);
+      const exit = v.pos.clone().add(side);
+      if (v.kind === 'glider') {
+        // Step off onto the nearest bridge or shore.
+        const a = (Math.atan2(-v.pos.z, v.pos.x) * 180) / Math.PI;
+        const shore = polar(a, RINGS.lagoon.outer + 3);
+        exit.set(shore.x, 0, shore.z);
+      }
+      this.pos.copy(exit);
+      this.pos.y = groundY(exit);
+      v.speed = 0;
+      return `Vous quittez ${VEHICLES[v.kind].label}.`;
+    }
+    if (tramPos.distanceTo(this.pos) < 9) {
+      this.mode = 'tram';
+      return 'À bord du tram solaire (F pour descendre).';
+    }
+    const v = this.nearestVehicle();
+    if (!v) return null;
+    this.current = v;
+    this.mode = v.kind;
+    return `${VEHICLES[v.kind].label} — ${v.kind === 'evtol' ? 'Espace monter · C descendre · F sauter (> 30 m)' : 'ZQSD/WASD pour piloter'}.`;
+  }
+
+  update(input: Input, dt: number, tramPos: THREE.Vector3, tramAngle: number): void {
+    const k = input.keys;
+    const fwd = (k.has('KeyW') || k.has('KeyZ') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
+    const side = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('KeyQ') || k.has('ArrowLeft') ? 1 : 0);
+
+    if (this.mode === 'foot' || this.mode === 'parachute') {
+      const speed = this.mode === 'parachute' ? 9 : k.has('ShiftLeft') ? 9 : 4.5;
+      const dir = new THREE.Vector3(side, 0, -fwd);
+      if (dir.lengthSq() > 0) {
+        dir.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), input.yaw);
+        const next = { x: this.pos.x + dir.x * speed * dt, z: this.pos.z + dir.z * speed * dt };
+        if (this.mode === 'parachute' || walkable(next)) {
+          this.pos.x = next.x;
+          this.pos.z = next.z;
+        }
+        this.heading = Math.atan2(dir.x, dir.z);
+      }
+      const gy = groundY(this.pos);
+      if (this.mode === 'parachute') {
+        this.vy = Math.max(-6, this.vy - 4 * dt);
+        this.pos.y += this.vy * dt;
+        if (this.pos.y <= gy) {
+          this.mode = 'foot';
+          this.chute.visible = false;
+          if (!walkable(this.pos)) {
+            // Landed in the lagoon: swim to the nearest shore (no death, no penalty — it's a peaceful city).
+            const a = (Math.atan2(-this.pos.z, this.pos.x) * 180) / Math.PI;
+            const shore = polar(a, RINGS.lagoon.outer + 3);
+            this.pos.set(shore.x, 0, shore.z);
+          }
+        }
+      } else {
+        if (k.has('Space') && this.pos.y <= gy + 0.01) this.vy = 5.5;
+        this.vy -= 18 * dt;
+        this.pos.y = Math.max(gy, this.pos.y + this.vy * dt);
+        if (this.pos.y <= gy) this.vy = 0;
+      }
+      this.avatar.position.copy(this.pos);
+      this.avatar.rotation.y = this.heading;
+      this.avatar.visible = true;
+    } else if (this.mode === 'tram') {
+      this.pos.copy(tramPos).add(new THREE.Vector3(0, 1.2, 0));
+      this.heading = tramAngle + Math.PI;
+      this.avatar.position.copy(this.pos);
+      this.avatar.visible = true;
+    } else if (this.current) {
+      this.driveVehicle(this.current, fwd, side, k, dt);
+      this.pos.copy(this.current.pos);
+      this.avatar.visible = false;
+    }
+    for (const v of this.vehicles) {
+      v.mesh.position.copy(v.pos);
+      v.mesh.rotation.y = v.heading;
+      if (v.kind === 'evtol') v.mesh.children.forEach((c) => c.name === 'rotor' && (c.rotation.y += dt * (v === this.current ? 40 : 2)));
+    }
+  }
+
+  private driveVehicle(v: Vehicle, fwd: number, side: number, k: Set<string>, dt: number): void {
+    const max = VEHICLES[v.kind].maxSpeed * (k.has('ShiftLeft') ? 1.3 : 1);
+    v.speed += fwd * (v.kind === 'supercar' ? 16 : 10) * dt;
+    v.speed *= Math.pow(fwd === 0 ? 0.55 : 0.95, dt);
+    v.speed = THREE.MathUtils.clamp(v.speed, -max * 0.35, max);
+    const steer = v.kind === 'evtol' ? 1.6 : 2.2 * Math.min(1, Math.abs(v.speed) / 6);
+    v.heading -= side * steer * dt * (v.speed >= 0 || v.kind === 'evtol' ? 1 : -1);
+    const dx = Math.sin(v.heading) * v.speed * dt;
+    const dz = Math.cos(v.heading) * v.speed * dt;
+    const next = { x: v.pos.x + dx, z: v.pos.z + dz };
+    if (v.kind === 'evtol') {
+      if (k.has('Space')) v.pos.y += 12 * dt;
+      if (k.has('KeyC')) v.pos.y -= 12 * dt;
+      v.pos.y = THREE.MathUtils.clamp(v.pos.y, groundY(v.pos), 240);
+      if (v.pos.y < 1.5 && Math.abs(v.speed) > 1) v.speed *= 0.9;
+      v.pos.x = next.x;
+      v.pos.z = next.z;
+      return;
+    }
+    const ok =
+      v.kind === 'glider'
+        ? navigableWater(next)
+        : walkable(next) && !['dome', 'pavilions', 'bridge'].includes(zoneAt(next)) && radiusOf(next) < RINGS.city.r + 120;
+    if (ok) {
+      v.pos.x = next.x;
+      v.pos.z = next.z;
+    } else {
+      v.speed *= -0.25;
+    }
+    v.pos.y = v.kind === 'glider' ? 0.15 + Math.min(0.5, Math.abs(v.speed) / 30) : 0;
+  }
+
+  /** Camera distance and height depend on the vehicle (chase cam for cars, high orbit for the eVTOL). */
+  cameraRig(): { dist: number; height: number } {
+    switch (this.mode) {
+      case 'supercar':
+        return { dist: 9, height: 3.2 };
+      case 'glider':
+        return { dist: 10, height: 3.5 };
+      case 'evtol':
+        return { dist: 16, height: 6 };
+      case 'parachute':
+        return { dist: 14, height: 7 };
+      case 'tram':
+        return { dist: 14, height: 6 };
+      default:
+        return { dist: 6.5, height: 2.6 };
+    }
+  }
+}

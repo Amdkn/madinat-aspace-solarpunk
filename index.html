@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Madinat A'Space — Civilization Engine</title>
+    <meta name="description" content="Monde ouvert Solarpunk où une entreprise réelle est opérée par des agents." />
+  </head>
+  <body>
+    <div id="app"></div>
+    <header id="topbar">
+      <div class="brand">MADINAT A'SPACE <small>Civilization Engine v2</small></div>
+      <nav>
+        <button data-open="deck">Pont [Tab]</button>
+        <button data-open="souk">Souk BD01</button>
+        <button data-open="journal">Journal R10 [J]</button>
+        <button data-open="phone">Téléphone [P]</button>
+        <button data-open="help">Aide [H]</button>
+      </nav>
+      <div class="time"><span id="clock"></span>
+        <button data-speed="1">×1</button><button data-speed="10">×10</button><button data-speed="60">×60</button><button data-speed="0">❚❚</button>
+      </div>
+      <div id="source"></div>
+    </header>
+    <aside id="missions"></aside>
+    <canvas id="radar" width="200" height="200"></canvas>
+    <aside id="energy"></aside>
+    <div id="hint"></div>
+    <div id="toast"></div>
+    <section id="panel"></section>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
