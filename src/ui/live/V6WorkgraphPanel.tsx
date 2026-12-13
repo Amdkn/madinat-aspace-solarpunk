@@ -35,7 +35,7 @@ export const V6WorkgraphPanel: React.FC = () => {
     return <p data-testid="v6-workgraph-unavailable">WorkGraph V6 : source indisponible ou non configurée. Aucune donnée simulée.</p>;
   return <section data-testid="v6-workgraph-projection" aria-label="WorkGraph V6">
     <h3>WorkGraph V6 · Supabase</h3>
-    <p>Dernier relevé : {new Date(value.observed_at).toLocaleTimeString('fr-FR')} · {streamConnected ? 'Supabase Realtime connecté' : 'actualisation périodique (secours)'} · lecture seule</p>
+    <p>Dernier relevé : {new Date(value.observed_at).toLocaleTimeString('fr-FR')} · {streamConnected ? 'Supabase Realtime connecté' : 'actualisation toutes les 8 s'} · lecture seule</p>
     {lastSignal && <p data-testid="v6-workgraph-signal">Dernier signal Realtime reçu : {lastSignal}</p>}
     <ul>{value.fronts.map(front => <li key={front.id}>{front.id} : {front.counts.done} validées, {front.counts.running} en cours, {front.counts.blocked} bloquées, {front.counts.capture + front.counts.ready + front.counts.review} ouvertes</li>)}</ul>
   </section>;

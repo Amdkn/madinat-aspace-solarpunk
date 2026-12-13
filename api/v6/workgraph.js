@@ -14,8 +14,9 @@ export default async function workgraph(req, res) {
     res.setHeader('Allow', 'GET');
     return res.status(405).json({ error: 'read_only' });
   }
-  const { V6_WORKGRAPH_URL, V6_WORKGRAPH_TOKEN } = process.env;
-  if (!V6_WORKGRAPH_URL || !V6_WORKGRAPH_TOKEN) return res.status(503).json({ error: 'source_unavailable' });
-  try { return res.status(200).json(await readV6Projection(V6_WORKGRAPH_URL, V6_WORKGRAPH_TOKEN)); }
+  // ADR 0004 (V6) : projection publique, aucun jeton.
+  const { V6_WORKGRAPH_URL } = process.env;
+  if (!V6_WORKGRAPH_URL) return res.status(503).json({ error: 'source_unavailable' });
+  try { return res.status(200).json(await readV6Projection(V6_WORKGRAPH_URL)); }
   catch { return res.status(502).json({ error: 'source_unavailable' }); }
 }

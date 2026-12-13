@@ -1,41 +1,40 @@
 const STATES = ['capture', 'ready', 'running', 'review', 'done', 'blocked'];
 const IDS = Array.from({ length: 10 }, (_, i) => 'V6-W' + String(i + 1).padStart(2, '0'));
-const MAX_BYTES = 16384;
+const MAX_BYTES = 262144;
 const MAX_AGE = 60000;
 
 export function projectionEndpoint(value) {
   const url = new URL(value);
   if (url.protocol !== 'https:' || !/^[a-z0-9]{20}\.supabase\.co$/.test(url.hostname) ||
       url.username || url.password || url.port || url.search || url.hash ||
-      url.pathname !== '/functions/v1/v6-workgraph-projection') throw new Error('invalid V6 projection endpoint');
+      url.pathname !== '/functions/v1/v6-workgraph-public') throw new Error('invalid V6 projection endpoint');
   return url.href;
 }
 
+// ADR 0004 (V6) : la projection publique sert une ligne par mission, sans jeton.
+// On n'en garde que les compteurs par front ; aucun titre ni autre champ n'est recopié.
 export function parseV6Projection(input, now = Date.now()) {
-  if (!input || input.schema !== 'aspace.v6.workgraph-projection.v1' || input.source !== 'supabase-v6' ||
-      typeof input.observed_at !== 'string' || !Array.isArray(input.fronts) || input.fronts.length !== IDS.length) throw new Error('invalid projection');
+  if (!input || input.schema !== 'aspace.v6.workgraph-public.v1' ||
+      typeof input.observed_at !== 'string' || !Array.isArray(input.missions) || input.missions.length > 1000) throw new Error('invalid projection');
   const observed = Date.parse(input.observed_at);
   if (!Number.isFinite(observed) || observed > now + 3000 || now - observed > MAX_AGE) throw new Error('stale or future projection');
-  const byId = new Map();
-  for (const f of input.fronts) {
-    if (!f || !IDS.includes(f.id) || byId.has(f.id) || !f.counts) throw new Error('unknown or duplicate front');
-    const counts = {};
-    for (const state of STATES) {
-      const n = f.counts[state];
-      if (!Number.isSafeInteger(n) || n < 0 || n > 1000000) throw new Error('invalid counter');
-      counts[state] = n;
-    }
-    byId.set(f.id, { id: f.id, counts });
+  const byId = new Map(IDS.map(id => [id, Object.fromEntries(STATES.map(s => [s, 0]))]));
+  const seen = new Set();
+  for (const m of input.missions) {
+    const id = m && typeof m.mission_id === 'string' ? m.mission_id : '';
+    if (!/^V6-W(0[1-9]|10)-M[0-9]{2}$/.test(id) || seen.has(id)) throw new Error('unknown or duplicate mission');
+    if (!STATES.includes(m.state)) throw new Error('invalid state');
+    seen.add(id);
+    byId.get(id.slice(0, 6))[m.state] += 1;
   }
-  // Copy only the projection fields, never upstream payloads or secrets.
-  return { schema: input.schema, source: input.source, observed_at: new Date(observed).toISOString(), fronts: IDS.map(id => byId.get(id)) };
+  return { schema: 'aspace.v6.workgraph-projection.v1', source: 'supabase-v6', observed_at: new Date(observed).toISOString(),
+    fronts: IDS.map(id => ({ id, counts: byId.get(id) })) };
 }
 
-export async function readV6Projection(endpoint, token, fetcher = fetch) {
-  if (typeof token !== 'string' || !token || /\s/.test(token)) throw new Error('missing V6 credentials');
+export async function readV6Projection(endpoint, fetcher = fetch) {
   const response = await fetcher(projectionEndpoint(endpoint), {
     method: 'GET', redirect: 'error', cache: 'no-store',
-    headers: { accept: 'application/json', authorization: 'Bearer ' + token },
+    headers: { accept: 'application/json' },
     signal: AbortSignal.timeout(4000),
   });
   if (!response.ok || !response.headers.get('content-type')?.startsWith('application/json') || !response.body) throw new Error('V6 projection unavailable');
