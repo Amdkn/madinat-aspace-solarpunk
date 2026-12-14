@@ -93,9 +93,6 @@ const MinimapRadarSvg: React.FC<{ rogueDroneNeutralized: boolean }> = React.memo
 export const TopTrimodalBar: React.FC = () => {
   const interfaceMode = useWorldStore((s) => s.interfaceMode);
   const setInterfaceMode = useWorldStore((s) => s.setInterfaceMode);
-  const treasuryEur = useWorldStore((s) => s.treasuryEur);
-  const harmonyStars = useWorldStore((s) => s.harmonyStars);
-  const opsPerSecTotal = useWorldStore((s) => s.opsPerSecTotal);
   const sunPreset = useWorldStore((s) => s.sunPreset);
   const setSunPreset = useWorldStore((s) => s.setSunPreset);
   const setPhoneOpen = useWorldStore((s) => s.setPhoneOpen);
