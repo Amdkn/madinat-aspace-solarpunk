@@ -17,7 +17,7 @@ Madinat v2 ajoute ce qu'ils n'ont pas : une **civilisation** autour d'eux.
 | Flux de travail | Issue → PR → QA → merge | PR depuis un bureau | **Chaîne de valeur entre 8 départements**, livrables portés par drones |
 | Gouvernance | Le CEO débloque | L'humain embauche | **Budget d'attention du fondateur** : GO groupé, alerte de surcharge |
 | Monde | Bureau 3D | Carte de bureau | **Ville ouverte** : à pied, supercar, glisseur, eVTOL, tram, parachute solaire ; courses Liberty Ride ; portails vers 3 mondes |
-| Moteur d'agents | lui-même | lui-même | **Les deux** : simulation + Cubefarm LIVE branché (lecture seule) |
+| Moteur d'agents | lui-même | lui-même | **Les deux** : simulation + Cubefarm LIVE branché ; merge réel au Gong d'Or, message au CEO |
 | Construction | — | Cartes JSON | **Mode Architecte** : on commande une enclave au Souk, on la pose, elle se construit |
 | Énergie | — | — | **Le soleil limite le calcul** : toitures, batterie, nuit sobre |
 | Vérité | Mode démo | — | **Badge SIMULÉ / LIVE** sur toute donnée ; lecture GitHub réelle, jamais inventée |
@@ -53,7 +53,10 @@ Souk → Architecte, nuit), écrit les captures dans `docs/screenshots/` et éch
 SWARM_HOME=/tmp/cf npx cubefarm@0.3.20 --demo --floors 8 --agents 4 --port 4471 --no-open
 ```
 
-Puis ouvrir `?cubefarm=ws://127.0.0.1:4471/ws` (ou le Téléphone, touche P). L'étage 1 devient la Forge ; ses agents
+Puis ouvrir `?cubefarm=proxy` (ou le Téléphone, touche P, champ « proxy »). Le serveur du jeu relaie Cubefarm
+(`CUBEFARM_URL`, défaut `http://127.0.0.1:4471`) : lecture **et** écriture (ADR-008). Une PR validée par la QA, CI
+verte, affiche « Merger au Gong » sur le Kanban de son pavillon ; un second clic confirme le vrai merge. Une URL
+`ws://…/ws` directe reste en lecture seule. L'étage 1 devient la Forge ; ses agents
 apparaissent sur un halo émeraude, leurs issues et PR sur le Kanban, badge LIVE. Sans `--demo`, c'est votre vrai
 bureau. Vérification du contrat : `CUBEFARM_WS=ws://127.0.0.1:4471/ws npm run contract:cubefarm`.
 

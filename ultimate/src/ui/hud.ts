@@ -20,6 +20,8 @@ export interface HudCallbacks {
   loadLive(repo: string): void;
   clearLive(): void;
   connectCubefarm(url: string): void;
+  cfMerge(itemId: string): void;
+  cfMessageCeo(text: string): void;
   disconnectCubefarm(): void;
   exportJournal(): void;
   reset(): void;
@@ -40,7 +42,9 @@ export class Hud {
   pavilion: PavilionId = 'rd';
   liveRepo: string | null = null;
   liveError: string | null = null;
-  cubefarm: { url: string; state: string; detail: string; demo: boolean } | null = null;
+  cubefarm: { url: string; state: string; detail: string; demo: boolean; canWrite: boolean } | null = null;
+  /** Item id waiting for its confirming second click. */
+  armed: string | null = null;
   private radar: CanvasRenderingContext2D;
   private toastTimer = 0;
 
@@ -54,6 +58,10 @@ export class Hud {
       const input = (e.target as HTMLFormElement).querySelector('input');
       if (!input) return;
       if (input.name === 'cubefarm') cb.connectCubefarm(input.value);
+      else if (input.name === 'ceo') {
+        cb.cfMessageCeo(input.value);
+        input.value = '';
+      }
       else cb.loadLive(input.value);
     });
   }
@@ -93,6 +101,12 @@ export class Hud {
     if (act === 'reset') this.cb.reset();
     if (act === 'clear-live') this.cb.clearLive();
     if (act === 'cf-off') this.cb.disconnectCubefarm();
+    if (act === 'cf-merge' && id) {
+      if (this.armed === id) {
+        this.armed = null;
+        this.cb.cfMerge(id);
+      } else this.armed = id;
+    }
     if (act === 'automerge') this.cb.toggleAutoMerge();
     this.el('panel').dataset.sig = '';
   }
@@ -224,9 +238,11 @@ export class Hud {
 
   private renderPanel(s: CityState): void {
     // Re-render only when something visible changed (cheap signature), so buttons stay clickable.
-    const sig = `${this.panel}|${this.pavilion}|${s.work.length}|${s.work.filter((w) => w.status === 'merged').length}|${s.approvals.length}|${s.journal.length}|${s.enclaves.map((e) => e.status).join()}|${Math.floor(s.attention.points)}|${this.liveRepo}|${this.liveError}|${this.cubefarm?.state}|${(s.liveAgents ?? []).map((a) => a.status[0]).join('')}|${s.autoMerge}|${Math.floor(s.minutes / 10)}`;
+    const sig = `${this.panel}|${this.pavilion}|${s.work.length}|${s.work.filter((w) => w.status === 'merged').length}|${s.approvals.length}|${s.journal.length}|${s.enclaves.map((e) => e.status).join()}|${Math.floor(s.attention.points)}|${this.liveRepo}|${this.liveError}|${this.armed}|${this.cubefarm?.canWrite}|${this.cubefarm?.state}|${(s.liveAgents ?? []).map((a) => a.status[0]).join('')}|${s.autoMerge}|${Math.floor(s.minutes / 10)}`;
     const panel = this.el('panel');
     if (panel.dataset.sig === sig) return;
+    // Never rebuild under the pointer (a button would vanish mid-click); a click clears the signature to force it.
+    if (panel.dataset.sig && panel.matches(':hover')) return;
     panel.dataset.sig = sig;
     const close = '<button class="x" data-act="close">×</button>';
     let html = '';
@@ -242,13 +258,19 @@ export class Hud {
   private card(w: WorkItem): string {
     const title = w.url ? `<a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer">${esc(w.title)}</a>` : esc(w.title);
     const prog = w.source === 'sim' && w.status !== 'merged' ? `<i class="prog" style="width:${Math.round(w.progress * 100)}%"></i>` : '';
-    return `<div class="card ${w.source}"><span class="badge ${w.source}">${w.source === 'live' ? 'LIVE' : 'SIM'}</span> ${title}${w.reviewFails ? ` <em>QA ✗${w.reviewFails}</em>` : ''}${prog}</div>`;
+    const merge = w.origin === 'cubefarm' && w.status === 'ready' && this.cubefarm?.canWrite
+      ? `<button class="gongbtn ${this.armed === w.id ? 'armed' : ''}" data-act="cf-merge" data-id="${esc(w.id)}">${this.armed === w.id ? 'Confirmer : merger pour de vrai' : 'Merger au Gong'}</button>`
+      : '';
+    return `<div class="card ${w.source}"><span class="badge ${w.source}">${w.source === 'live' ? 'LIVE' : 'SIM'}</span> ${title}${w.reviewFails ? ` <em>QA ✗${w.reviewFails}</em>` : ''}${merge}${prog}</div>`;
   }
 
   private kanban(items: WorkItem[]): string {
     return `<div class="kanban">${COLUMNS.map((col) => {
       const list = items.filter((w) => col.id.includes(w.status));
-      return `<div class="col"><h4>${col.label} <small>${list.length}</small></h4>${list.slice(-8).map((w) => this.card(w)).join('')}</div>`;
+      // Actionable items (ready to merge, blocked) always show first; then the most recent ones.
+      const urgent = list.filter((w) => w.status === 'ready' || w.status === 'blocked');
+      const rest = list.filter((w) => w.status !== 'ready' && w.status !== 'blocked').slice(-Math.max(0, 8 - urgent.length));
+      return `<div class="col"><h4>${col.label} <small>${list.length}</small></h4>${[...urgent, ...rest].map((w) => this.card(w)).join('')}</div>`;
     }).join('')}</div>`;
   }
 
@@ -308,8 +330,9 @@ export class Hud {
       ${this.liveRepo ? `<p>Branché sur <b>${esc(this.liveRepo)}</b> · ${s.work.filter((w) => w.source === 'live').length} éléments · <button data-act="clear-live">Débrancher</button></p>` : '<p>Les issues et PR réelles apparaissent sur les Kanban des pavillons, marquées LIVE. Rien n\'est jamais écrit sur GitHub.</p>'}
       ${this.liveError ? `<p class="err">${esc(this.liveError)}</p>` : ''}
       <h3>Orchestrateur Cubefarm (LIVE, lecture seule)</h3>
-      <form><input name="cubefarm" placeholder="ws://127.0.0.1:4471/ws" value="${esc(this.cubefarm?.url ?? '')}" /><button>Connecter</button></form>
-      ${this.cubefarm ? `<p>État : <b>${esc(this.cubefarm.state)}</b>${this.cubefarm.demo ? ' (démo Cubefarm)' : ''} · ${(s.liveAgents ?? []).filter((a) => a.origin === 'cubefarm').length} agents réels · <button data-act="cf-off">Déconnecter</button></p>${this.cubefarm.state === 'error' ? `<p class="err">${esc(this.cubefarm.detail)}</p>` : ''}` : '<p>Lancez <code>npx cubefarm --demo --floors 8</code> (ou votre vrai bureau) : l\'étage 1 devient la Forge, les étages suivants suivent la chaîne de valeur.</p>'}
+      <form><input name="cubefarm" placeholder="proxy  ou  ws://127.0.0.1:4471/ws" value="${esc(this.cubefarm?.url ?? '')}" /><button>Connecter</button></form>
+      ${this.cubefarm?.canWrite ? `<form><input name="ceo" placeholder="Message au CEO de Cubefarm" /><button>Envoyer</button></form>` : ''}
+      ${this.cubefarm ? `<p>État : <b>${esc(this.cubefarm.state)}</b>${this.cubefarm.canWrite ? ' · écritures actives (relais local)' : ' · lecture seule (connectez-vous par <code>proxy</code> pour écrire)'}${this.cubefarm.demo ? ' (démo Cubefarm)' : ''} · ${(s.liveAgents ?? []).filter((a) => a.origin === 'cubefarm').length} agents réels · <button data-act="cf-off">Déconnecter</button></p>${this.cubefarm.state === 'error' ? `<p class="err">${esc(this.cubefarm.detail)}</p>` : ''}` : '<p>Lancez <code>npx cubefarm --demo --floors 8</code> (ou votre vrai bureau) : l\'étage 1 devient la Forge, les étages suivants suivent la chaîne de valeur.</p>'}
       <h3>Partie</h3><p>Sauvegarde automatique locale toutes les 10 s. <button data-act="reset">Nouvelle cité</button></p>`;
   }
 }

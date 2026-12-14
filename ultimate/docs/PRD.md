@@ -44,8 +44,14 @@ Cinq moteurs de jeu, chacun traduit en fonction d'entreprise (Art Bible §12) :
 - **U-15** Couronne franchissable par 8 avenues seulement (ADR-007).
 - **U-16** Galerie des Portails : Dunes solaires (contre-la-montre, record sauvegardé), Planétarium (WorkGraph en holons), Grille d'architecte (kit modulaire).
 
+### P0 v2.2 — livrées et testées
+- **U-17** Écritures Cubefarm par relais de même origine (ADR-008) : merge réel au Gong d'Or (QA passée, CI verte, double clic), message au CEO ; reçu LIVE au journal.
+- **U-18** Collisions de bâtiments (boîtes orientées du domaine) : villas, siège Liberty Ride, piliers des portes, fontaines, enclaves construites.
+- **U-19** Avatar A0 articulé (prompt 16) avec cycle de marche et pose parachute ; tours à vent et fontaines qanat.
+- **U-20** Écran d'ouverture sur un survol de la cité.
+
 ### P1 — prochaines itérations (voir ROADMAP)
-- **U-20** Adaptateur Agent Office derrière la même forme que Cubefarm.
+- **U-21b** Adaptateur Agent Office derrière la même forme que Cubefarm.
 - **U-21** Écriture réelle protégée : merge depuis le Gong, embauche, avec confirmation et reçu.
 - **U-22** Assets GLB de la Blender Factory à la place des primitives (Art Bible §11, L3).
 - **U-23** Intérieurs à étages (dollhouse), portails R&D jouables.

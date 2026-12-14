@@ -31,6 +31,11 @@ const S = () => page.evaluate(() => {
 });
 
 const results = [];
+await page.goto('http://localhost:4173/?fresh=1&hour=8');
+await page.waitForTimeout(3500);
+await shot('00-title-screen');
+await page.click('#enter');
+results.push(['intro', await page.evaluate(() => document.body.classList.contains('intro') ? 'still open' : 'entered')]);
 await page.goto('http://localhost:4173/?fresh=1&nohelp=1&hour=9');
 await page.waitForTimeout(2500);
 await shot('01-royal-south-gate');
@@ -143,17 +148,45 @@ await shot('11-portal-solar-dunes');
 await key('Escape');
 results.push(['retour cité', await S()]);
 
-// Cubefarm LIVE (if a demo office is running on 4471).
-const cf = await page.evaluate(() => new Promise((r) => { const w = new WebSocket('ws://127.0.0.1:4471/ws'); w.onopen = () => { w.close(); r(true); }; w.onerror = () => r(false); }));
+// Cubefarm LIVE through the same-origin relay (if a demo office runs on 4471): read, then a real merge at the Gong.
+const cf = await page.evaluate(() => new Promise((r) => { const w = new WebSocket(`ws://${location.host}/cubefarm/ws`); w.onopen = () => { w.close(); r(true); }; w.onerror = () => r(false); }));
 if (cf) {
-  await page.goto('http://localhost:4173/?fresh=1&nohelp=1&hour=10&cubefarm=ws://127.0.0.1:4471/ws');
+  await page.goto('http://localhost:4173/?fresh=1&nohelp=1&hour=10&cubefarm=proxy');
   await page.waitForTimeout(3000);
   await page.evaluate(() => window.__madinat.player.pos.set(-98, 0, 2));
   await page.waitForTimeout(500);
   await key('KeyE');
   await page.waitForTimeout(600);
   await shot('12-cubefarm-live-forge');
-  results.push(['cubefarm', await page.evaluate(() => ({ live: window.__madinat.state.work.filter((w) => w.origin === 'cubefarm').length, agents: (window.__madinat.state.liveAgents ?? []).length }))]);
+  await key('Escape');
+  // Wait for a PR that QA passed with green CI, go to its pavilion, merge it with two clicks.
+  let target = null;
+  for (let i = 0; i < 90 && !target; i++) {
+    target = await page.evaluate(() => window.__madinat.state.work.find((w) => w.origin === 'cubefarm' && w.status === 'ready') ?? null);
+    if (!target) await page.waitForTimeout(1000);
+  }
+  if (target) {
+    await page.evaluate((pav) => {
+      const ang = { finance: 90, hr: 45, sales: 0, marketing: 315, support: 270, operations: 225, rd: 180, legal: 135 }[pav] * Math.PI / 180;
+      window.__madinat.player.pos.set(Math.cos(ang) * 98, 0, -Math.sin(ang) * 98);
+    }, target.pavilion);
+    await page.waitForTimeout(500);
+    await key('KeyE');
+    await page.waitForTimeout(600);
+    const btn = `[data-act="cf-merge"][data-id="${target.id}"]`;
+    await page.click(btn);
+    await page.waitForTimeout(300);
+    await shot('13-gong-merge-confirm');
+    await page.click(btn);
+    await page.waitForTimeout(3000);
+  }
+  results.push(['cubefarm', await page.evaluate((t) => ({
+    live: window.__madinat.state.work.filter((w) => w.origin === 'cubefarm').length,
+    agents: (window.__madinat.state.liveAgents ?? []).length,
+    mergeTarget: t?.id ?? 'aucune PR prête',
+    journal: window.__madinat.state.journal.filter((j) => j.source === 'live' && /Gong|Merge/.test(j.text)).map((j) => j.text),
+    nowStatus: t ? window.__madinat.state.work.find((w) => w.id === t.id)?.status : null,
+  }), target)]);
   await key('Escape');
 } else results.push(['cubefarm', 'non lancé — scénario sauté']);
 

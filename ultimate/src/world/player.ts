@@ -4,7 +4,7 @@
 // cars stay out of the dome and the glass pavilions.
 
 import * as THREE from 'three';
-import { LANDMARKS, RINGS, navigableWater, polar, radiusOf, walkable, zoneAt, type Vec2 } from '../domain/layout';
+import { LANDMARKS, RINGS, navigableWater, polar, radiusOf, walkable, zoneAt, type Obb, type Vec2 } from '../domain/layout';
 import { VEHICLES, type VehicleKind } from '../domain/ontology';
 import { MATERIALS } from './city';
 
@@ -31,20 +31,60 @@ function groundY(p: Vec2): number {
   return 0;
 }
 
+/** A0 Amadeus (Art Bible prompt 16): ivory tailored jacket, solar-gold shoulders and collar, navy trousers,
+ *  black shoes, wrist interface. Limbs hang from pivots so the walk cycle can swing them. */
 function buildAvatar(): THREE.Group {
   const g = new THREE.Group();
   const jacket = new THREE.MeshStandardMaterial({ color: '#f4f0e6', roughness: 0.55 });
   const navy = new THREE.MeshStandardMaterial({ color: '#1f2a44', roughness: 0.7 });
   const skin = new THREE.MeshStandardMaterial({ color: '#4a2e1f', roughness: 0.6 });
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.6, 4, 10), jacket);
-  torso.position.y = 1.25;
-  const legs = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.7, 4, 8), navy);
-  legs.position.y = 0.55;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 12), skin);
-  head.position.y = 1.86;
-  const shoulders = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.08, 0.3), MATERIALS.gold);
-  shoulders.position.y = 1.58;
-  g.add(torso, legs, head, shoulders);
+  const shoe = new THREE.MeshStandardMaterial({ color: '#111418', roughness: 0.4 });
+  const hair = new THREE.MeshStandardMaterial({ color: '#0d0b0a', roughness: 0.9 });
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.27, 0.5, 4, 12), jacket);
+  torso.position.y = 1.28;
+  torso.scale.set(1.1, 1, 0.75);
+  const hips = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.22, 0.3), navy);
+  hips.position.y = 0.92;
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.12, 10), skin);
+  neck.position.y = 1.66;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 18, 14), skin);
+  head.scale.set(0.92, 1.12, 1);
+  head.position.y = 1.83;
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.152, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2.4), hair);
+  cap.scale.set(0.93, 1.1, 1.02);
+  cap.position.y = 1.85;
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.025, 6, 20).rotateX(Math.PI / 2), MATERIALS.gold);
+  collar.position.y = 1.6;
+  g.add(torso, hips, neck, head, cap, collar);
+  for (const side of [-1, 1]) {
+    const shoulder = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.2), MATERIALS.gold);
+    shoulder.position.set(side * 0.3, 1.57, 0);
+    g.add(shoulder);
+    // Arm pivot at the shoulder.
+    const arm = new THREE.Group();
+    arm.position.set(side * 0.34, 1.52, 0);
+    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.42, 4, 8), jacket);
+    upper.position.y = -0.27;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), skin);
+    hand.position.y = -0.56;
+    arm.add(upper, hand);
+    if (side === -1) {
+      const wrist = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.04, 0.1), new THREE.MeshStandardMaterial({ color: '#0e1720', emissive: '#7fe3d6', emissiveIntensity: 0.8 }));
+      wrist.position.y = -0.47;
+      arm.add(wrist);
+    }
+    arm.name = side === -1 ? 'armL' : 'armR';
+    // Leg pivot at the hip.
+    const leg = new THREE.Group();
+    leg.position.set(side * 0.12, 0.9, 0);
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.68, 4, 8), navy);
+    thigh.position.y = -0.42;
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.27), shoe);
+    foot.position.set(0, -0.86, 0.05);
+    leg.add(thigh, foot);
+    leg.name = side === -1 ? 'legL' : 'legR';
+    g.add(arm, leg);
+  }
   g.traverse((o) => (o.castShadow = true));
   return g;
 }
@@ -105,15 +145,19 @@ export class Player {
   private current: Vehicle | null = null;
   /** Inside a portal world: walk freely within this radius instead of the city's zone rules. */
   portalBound: number | null = null;
+  /** Buildings that appear during play (enclaves), set by the composition root each frame. */
+  obstacles: Obb[] = [];
 
   /** Speed of the vehicle being driven (m/s), 0 on foot. */
   get speed(): number {
     return this.current?.speed ?? 0;
   }
   readonly group = new THREE.Group();
+  private walkPhase = 0;
+  private stride = 0;
 
   constructor() {
-    const car = this.spawnVehicle('supercar', new THREE.Vector3(7, 0, 178), Math.PI);
+    const car = this.spawnVehicle('supercar', new THREE.Vector3(3.2, 0, 178), Math.PI);
     void car;
     const dock = polar(262, (RINGS.lagoon.boatMin + RINGS.lagoon.boatMax) / 2);
     this.spawnVehicle('glider', new THREE.Vector3(dock.x, 0.15, dock.z), Math.PI / 2);
@@ -210,12 +254,13 @@ export class Player {
       if (dir.lengthSq() > 0) {
         dir.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), input.yaw);
         const next = { x: this.pos.x + dir.x * speed * dt, z: this.pos.z + dir.z * speed * dt };
-        const allowed = this.portalBound !== null ? Math.hypot(next.x, next.z) < this.portalBound : walkable(next);
+        const allowed = this.portalBound !== null ? Math.hypot(next.x, next.z) < this.portalBound : walkable(next, this.obstacles);
         if (this.mode === 'parachute' || allowed) {
           this.pos.x = next.x;
           this.pos.z = next.z;
         }
         this.heading = Math.atan2(dir.x, dir.z);
+        if (allowed) this.walkPhase += speed * dt * 2.1;
       }
       const gy = this.portalBound !== null ? 0 : groundY(this.pos);
       if (this.mode === 'parachute') {
@@ -240,6 +285,7 @@ export class Player {
       this.avatar.position.copy(this.pos);
       this.avatar.rotation.y = this.heading;
       this.avatar.visible = true;
+      this.animateLimbs(dir.lengthSq() > 0 && this.mode === 'foot', speed, dt);
     } else if (this.mode === 'tram') {
       this.pos.copy(tramPos).add(new THREE.Vector3(0, 1.2, 0));
       this.heading = tramAngle + Math.PI;
@@ -255,6 +301,20 @@ export class Player {
       v.mesh.rotation.y = v.heading;
       if (v.kind === 'evtol') v.mesh.children.forEach((c) => c.name === 'rotor' && (c.rotation.y += dt * (v === this.current ? 40 : 2)));
     }
+  }
+
+  /** Walk/run cycle: legs and arms swing in opposition; the parachute pose lifts the arms to the risers. */
+  private animateLimbs(moving: boolean, speed: number, dt: number): void {
+    this.stride += ((moving ? Math.min(1, speed / 6) : 0) - this.stride) * Math.min(1, dt * 10);
+    const swing = Math.sin(this.walkPhase) * 0.75 * this.stride;
+    const get = (n: string) => this.avatar.getObjectByName(n)!;
+    get('legL').rotation.x = swing;
+    get('legR').rotation.x = -swing;
+    const chute = this.mode === 'parachute';
+    get('armL').rotation.x = chute ? Math.PI * 0.85 : -swing * 0.8;
+    get('armR').rotation.x = chute ? Math.PI * 0.85 : swing * 0.8;
+    get('armL').rotation.z = chute ? 0.35 : 0.05;
+    get('armR').rotation.z = chute ? -0.35 : -0.05;
   }
 
   private driveVehicle(v: Vehicle, fwd: number, side: number, k: Set<string>, dt: number): void {
@@ -279,7 +339,7 @@ export class Player {
     const ok =
       v.kind === 'glider'
         ? navigableWater(next)
-        : walkable(next) && !['dome', 'pavilions', 'bridge'].includes(zoneAt(next)) && radiusOf(next) < RINGS.city.r + 120;
+        : walkable(next, this.obstacles) && !['dome', 'pavilions', 'bridge'].includes(zoneAt(next)) && radiusOf(next) < RINGS.city.r + 120;
     if (ok) {
       v.pos.x = next.x;
       v.pos.z = next.z;

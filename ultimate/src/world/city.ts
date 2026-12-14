@@ -3,7 +3,7 @@
 // GLB from the Blender factory can later replace any of these builders one by one.
 
 import * as THREE from 'three';
-import { LANDMARKS, RINGS, polar } from '../domain/layout';
+import { LANDMARKS, RINGS, VILLA_ANGLES, polar } from '../domain/layout';
 import { PALETTE, PAVILIONS } from '../domain/ontology';
 
 export interface CityHandles {
@@ -295,9 +295,7 @@ export function buildCity(): CityHandles {
 
   // Periphery — villas and olive orchards; inner gardens — palms.
   const villas: THREE.Matrix4[] = [];
-  for (let i = 0; i < 28; i++) {
-    const a = i * (360 / 28) + 6;
-    if (Math.abs(a - 270) < 10 || Math.abs(a - 90) < 8 || Math.abs(a - 45) < 9 || Math.abs(a - 300) < 10) continue; // gates, souk, Liberty Ride HQ
+  for (const a of VILLA_ANGLES) {
     const p = polar(a, RINGS.villas.r);
     villas.push(at(p.x, 2.5, p.z, (a * Math.PI) / 180));
   }
@@ -341,6 +339,34 @@ export function buildCity(): CityHandles {
   }
   root.add(instanced(new THREE.CylinderGeometry(0.08, 0.1, 5, 6), MATERIALS.obsidian, poles, false));
   root.add(instanced(new THREE.SphereGeometry(0.3, 8, 6), lampGlow, heads, false));
+
+  // Windcatcher towers (badgir) on every other crown block, and eight qanat fountains in the inner gardens.
+  const towers: THREE.Matrix4[] = [];
+  const caps: THREE.Matrix4[] = [];
+  for (let i = 0; i < 48; i += 2) {
+    const a = i * 7.5 + 3.75;
+    if (Math.min(a % 45, 45 - (a % 45)) < 5) continue;
+    const p = polar(a, RINGS.crown.outer - 4);
+    const h = 5 + ((i * 7) % 4);
+    towers.push(at(p.x, h + 2.2, p.z, (a * Math.PI) / 180));
+    caps.push(at(p.x, h + 4.6, p.z, (a * Math.PI) / 180));
+  }
+  root.add(instanced(new THREE.BoxGeometry(1.8, 4.4, 1.8), MATERIALS.limestone, towers));
+  root.add(instanced(new THREE.BoxGeometry(2.2, 0.5, 2.2), MATERIALS.gold, caps));
+  const fountainGlow = mat('#7fd6d0', { emissive: new THREE.Color('#5fd0c8'), emissiveIntensity: 0, transparent: true, opacity: 0.9, roughness: 0.1 });
+  nightMaterials.push(fountainGlow);
+  const basins: THREE.Matrix4[] = [];
+  const pools: THREE.Matrix4[] = [];
+  const jets: THREE.Matrix4[] = [];
+  for (let k = 0; k < 8; k++) {
+    const p = polar(k * 45 + 22.5, 120);
+    basins.push(at(p.x, 0.35, p.z));
+    pools.push(at(p.x, 0.72, p.z));
+    jets.push(at(p.x, 1.4, p.z));
+  }
+  root.add(instanced(new THREE.CylinderGeometry(2.6, 2.9, 0.7, 8), MATERIALS.limestone, basins));
+  root.add(instanced(new THREE.CylinderGeometry(2.3, 2.3, 0.08, 8), fountainGlow, pools, false));
+  root.add(instanced(new THREE.ConeGeometry(0.35, 1.5, 8), fountainGlow, jets, false));
 
   return { root, nightMaterials, water, gong, dome, desks, lamps };
 }

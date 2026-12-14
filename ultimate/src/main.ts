@@ -2,11 +2,12 @@
 
 import * as THREE from 'three';
 import './style.css';
-import { LANDMARKS, RINGS, angleOf, radiusOf, zoneAt } from './domain/layout';
+import { LANDMARKS, RINGS, angleOf, polar as polarXZ, radiusOf, zoneAt } from './domain/layout';
 import { PAVILIONS, type PavilionId } from './domain/ontology';
 import { commissionEnclave, createCity, decideOne, deserialize, grantBatchGo, hourOf, dropLive, ingestLive, serialize, tick, type CityState } from './domain/sim';
 import { fetchLive, parseRepo } from './adapters/github';
 import { connectCubefarm, parseWsUrl } from './adapters/cubefarm';
+import { mergePull, messageCeo, parseCfId } from './adapters/cubefarmCommands';
 import { buildCity } from './world/city';
 import { Actors } from './world/actors';
 import { Player, type Input } from './world/player';
@@ -101,6 +102,8 @@ const hud = new Hud({
   },
   loadLive: (raw) => void loadLive(raw),
   connectCubefarm: (raw) => startCubefarm(raw),
+  cfMerge: (id) => void cfMerge(id),
+  cfMessageCeo: (text) => void cfMessage(text),
   disconnectCubefarm: () => {
     stopCubefarm?.();
     stopCubefarm = null;
@@ -146,14 +149,41 @@ async function loadLive(raw: string): Promise<void> {
   }
 }
 let stopCubefarm: (() => void) | null = null;
+const CF_RELAY = '/cubefarm';
+function journalLive(text: string, type = 'cubefarm'): void {
+  state.journal.push({ at: state.minutes, type, text, source: 'live' });
+}
+async function cfMerge(id: string): Promise<void> {
+  const t = parseCfId(id);
+  if (!t || t.kind !== 'pull' || !hud.cubefarm?.canWrite) return;
+  hud.toast(`Merge de ${t.repo} PR #${t.number} demandé à Cubefarm…`);
+  const r = await mergePull(CF_RELAY, t);
+  if (r.ok) {
+    gongStrike = 2.5;
+    journalLive(`Gong d'Or LIVE — PR #${t.number} mergée dans ${t.repo} (Cubefarm : ${r.detail}).`, 'gong');
+    hud.toast(`Gong d'Or : PR #${t.number} mergée (réponse Cubefarm ${r.detail.split(' ')[0]}).`);
+  } else {
+    journalLive(`Merge refusé — ${t.repo} PR #${t.number} : ${r.detail}`);
+    hud.toast(`Merge refusé par Cubefarm : ${r.detail}`);
+  }
+}
+async function cfMessage(text: string): Promise<void> {
+  if (!text.trim() || !hud.cubefarm?.canWrite) return;
+  const r = await messageCeo(CF_RELAY, text);
+  journalLive(r.ok ? `Message au CEO Cubefarm : « ${text.slice(0, 120)} »` : `Message au CEO refusé : ${r.detail}`);
+  hud.toast(r.ok ? 'Message remis au CEO de Cubefarm.' : `Message refusé : ${r.detail}`);
+}
+
 function startCubefarm(raw: string): void {
-  const url = parseWsUrl(raw);
+  // "proxy" = same-origin relay of the dev/preview server: reading AND writing (ADR-008).
+  const viaRelay = raw.trim() === 'proxy';
+  const url = viaRelay ? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${CF_RELAY}/ws` : parseWsUrl(raw);
   if (!url) {
-    hud.cubefarm = { url: raw, state: 'error', detail: 'URL attendue : ws://hôte:port/ws', demo: false };
+    hud.cubefarm = { url: raw, state: 'error', detail: 'URL attendue : proxy, ou ws://hôte:port/ws', demo: false, canWrite: false };
     return;
   }
   stopCubefarm?.();
-  hud.cubefarm = { url, state: 'connecting', detail: '', demo: false };
+  hud.cubefarm = { url: viaRelay ? 'proxy' : url, state: 'connecting', detail: '', demo: false, canWrite: viaRelay };
   stopCubefarm = connectCubefarm(
     url,
     (c, demo) => {
@@ -306,6 +336,7 @@ function interact(): void {
 }
 
 // ---------- loop ----------
+let gongStrike = 0;
 const clock = new THREE.Clock();
 let frame = 0;
 let saveTimer = 0;
@@ -319,6 +350,9 @@ function loop(): void {
   const time = clock.elapsedTime;
   frame++;
   tick(state, Math.min(0.5, raw)); // the economy keeps real time even when the GPU is slow
+  player.obstacles = state.enclaves
+    .filter((e) => e.status === 'operational' || e.progress > 0.25)
+    .map((e) => ({ ...polarXZ(e.angleDeg, e.r), hw: 6, hd: 6, rot: (e.angleDeg * Math.PI) / 180 }));
   // Fixed-step physics: movement keeps real speed on slow GPUs instead of turning into slow motion.
   const physicsDt = Math.min(0.25, raw);
   const steps = Math.max(1, Math.ceil(physicsDt / (1 / 30)));
@@ -344,12 +378,18 @@ function loop(): void {
   look.lerp(target, 1 - Math.exp(-dt * 14));
   camera.position.copy(camPos);
   camera.lookAt(look);
+  if (intro) {
+    const a = time * 0.05 + 1.2;
+    camera.position.set(Math.cos(a) * 260, 95, Math.sin(a) * 260);
+    camera.lookAt(0, 8, 0);
+  }
 
   const night = sky.update(hourOf(state), player.pos, city.nightMaterials);
   renderer.toneMappingExposure = 1.05 + night * 0.25;
   const holo = city.dome.getObjectByName('holo');
   if (holo) holo.rotation.y = time * 0.3;
-  city.gong.rotation.y = state.approvals.length ? Math.sin(time * 3) * 0.08 : 0;
+  gongStrike = Math.max(0, gongStrike - dt);
+  city.gong.rotation.y = gongStrike > 0 ? Math.sin(time * 18) * 0.35 * (gongStrike / 2.5) : state.approvals.length ? Math.sin(time * 3) * 0.08 : 0;
 
   if (architect) {
     const p = groundUnderMouse();
@@ -392,5 +432,15 @@ function loop(): void {
   renderer.render(inPortal ? worlds[inPortal].scene : scene, camera);
   requestAnimationFrame(loop);
 }
-hud.open(params.has('nohelp') ? null : 'help');
+// Title card over a slow orbit of the city; skipped by ?nohelp (tests) and once entered.
+let intro = !params.has('nohelp');
+const introEl = document.getElementById('intro')!;
+if (!intro) introEl.classList.add('gone');
+document.body.classList.toggle('intro', intro);
+document.getElementById('enter')!.addEventListener('click', () => {
+  intro = false;
+  introEl.classList.add('gone');
+  document.body.classList.remove('intro');
+  hud.toast('Bienvenue à Madinat. Le Gong d\'Or est au centre, sous le dôme. H pour l\'aide.');
+});
 loop();

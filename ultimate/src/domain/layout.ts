@@ -83,11 +83,48 @@ export function crownPassable(p: Vec2): boolean {
   return Math.min(a, 45 - a) <= CROWN_AVENUE_HALF_DEG;
 }
 
-/** Can a pedestrian stand here? Water only on the four bridges; the crown only along its avenues. */
-export function walkable(p: Vec2): boolean {
+/** An oriented box on the ground: centre, half sizes, and rotation about Y (same sense as three.js rotation.y). */
+export interface Obb {
+  x: number;
+  z: number;
+  hw: number;
+  hd: number;
+  rot: number;
+}
+
+export function insideObb(p: Vec2, b: Obb, margin = 0.4): boolean {
+  const dx = p.x - b.x;
+  const dz = p.z - b.z;
+  const c = Math.cos(b.rot);
+  const s = Math.sin(b.rot);
+  const lx = dx * c - dz * s;
+  const lz = dx * s + dz * c;
+  return Math.abs(lx) < b.hw + margin && Math.abs(lz) < b.hd + margin;
+}
+
+/** Villa angles in the periphery (clear of the gates, the Souk avenue and the Liberty Ride HQ). Shared with the renderer. */
+export const VILLA_ANGLES: number[] = Array.from({ length: 28 }, (_, i) => i * (360 / 28) + 6).filter(
+  (a) => !(Math.abs(a - 270) < 10 || Math.abs(a - 90) < 8 || Math.abs(a - 45) < 9 || Math.abs(a - 300) < 10),
+);
+
+const LIBERTY = polar(300, 204);
+
+/** Solid buildings outside the rings: villas, the Liberty Ride HQ, the gate pylons. */
+export const STATIC_OBSTACLES: Obb[] = [
+  ...VILLA_ANGLES.map((a) => ({ ...polar(a, RINGS.villas.r), hw: 5, hd: 4, rot: (a * Math.PI) / 180 })),
+  { ...LIBERTY, hw: 11, hd: 7, rot: Math.atan2(-LIBERTY.x, -LIBERTY.z) },
+  ...[LANDMARKS.southGate, LANDMARKS.northGate].flatMap((g) => [-8, 8].map((dx) => ({ x: g.x + dx, z: g.z, hw: 1.5, hd: 2, rot: 0 }))),
+  // The eight qanat fountains of the inner gardens.
+  ...Array.from({ length: 8 }, (_, k) => ({ ...polar(k * 45 + 22.5, 120), hw: 2.6, hd: 2.6, rot: 0 })),
+];
+
+/** Can a pedestrian stand here? Water only on the bridges; the crown only along its avenues; never inside a building. */
+export function walkable(p: Vec2, extra: Obb[] = []): boolean {
   const z = zoneAt(p);
   if (z === 'lagoon') return false;
   if (z === 'crown' && !crownPassable(p)) return false;
+  for (const b of STATIC_OBSTACLES) if (insideObb(p, b)) return false;
+  for (const b of extra) if (insideObb(p, b)) return false;
   return radiusOf(p) < RINGS.city.r + 40;
 }
 

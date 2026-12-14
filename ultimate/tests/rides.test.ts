@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crownPassable, polar, walkable } from '../src/domain/layout';
+import { STATIC_OBSTACLES, VILLA_ANGLES, crownPassable, insideObb, polar, walkable } from '../src/domain/layout';
 import { LIBERTY_HQ, acceptRide, currentRide, updateRide } from '../src/domain/rides';
 import { createCity, tick } from '../src/domain/sim';
 
@@ -9,7 +9,8 @@ describe('outer crown avenues', () => {
     expect(walkable(polar(90, 160))).toBe(true); // north gate
     expect(walkable(polar(315, 160))).toBe(true); // souk avenue
     expect(crownPassable(polar(46, 160))).toBe(true);
-    expect(walkable(LIBERTY_HQ)).toBe(true);
+    expect(walkable(LIBERTY_HQ)).toBe(false); // the HQ is a solid building now
+    expect(walkable(polar(300, 190))).toBe(true); // its forecourt, towards the city
   });
 });
 
@@ -51,5 +52,24 @@ describe('Liberty Ride missions', () => {
     s.rides = [];
     tick(s, 5);
     expect(s.rides.length).toBe(0);
+  });
+});
+
+describe('building collisions', () => {
+  it('villas, gate pylons and dynamic enclaves are solid; their surroundings are not', () => {
+    const a = VILLA_ANGLES[0];
+    expect(walkable(polar(a, 196))).toBe(false);
+    expect(walkable(polar(a, 186))).toBe(true);
+    expect(walkable({ x: 8, z: 158 })).toBe(false); // south gate pylon
+    expect(walkable({ x: 0, z: 158 })).toBe(true); // through the gate
+    const enclave = { ...polar(20, 205), hw: 6, hd: 6, rot: (20 * Math.PI) / 180 };
+    expect(walkable(polar(20, 205), [enclave])).toBe(false);
+    expect(walkable(polar(20, 215), [enclave])).toBe(true);
+  });
+  it('rotated boxes respect their orientation', () => {
+    const b = { x: 0, z: 0, hw: 5, hd: 1, rot: Math.PI / 2 };
+    expect(insideObb({ x: 0, z: 4 }, b)).toBe(true);
+    expect(insideObb({ x: 4, z: 0 }, b)).toBe(false);
+    expect(STATIC_OBSTACLES.length).toBeGreaterThan(20);
   });
 });

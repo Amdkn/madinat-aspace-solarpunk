@@ -8,7 +8,7 @@ import { PAVILION_BY_ID, type PavilionId } from '../domain/ontology';
 import type { LiveAgent, LiveItem, WorkStatus } from '../domain/sim';
 
 export interface CfIssue { number: number; title: string; url: string; labels: string[] }
-export interface CfPull { number: number; title: string; url: string; state: 'OPEN' | 'CLOSED' | 'MERGED'; isDraft?: boolean; closesIssues?: number[] }
+export interface CfPull { number: number; title: string; url: string; state: 'OPEN' | 'CLOSED' | 'MERGED'; isDraft?: boolean; closesIssues?: number[]; checks?: 'pending' | 'passing' | 'failing' | 'none' }
 export interface CfRepo { id: string; fullName?: string; floor: number; url: string; description: string; issues: CfIssue[]; pulls: CfPull[] }
 export interface CfAgent {
   id: string;
@@ -127,7 +127,9 @@ export function toCity(st: CfState): { items: LiveItem[]; roster: LiveAgent[] } 
     }
     for (const p of r.pulls) {
       const qa = st.qa.get(`${r.id}#${p.number}`);
-      const status: WorkStatus = p.state === 'MERGED' ? 'merged' : p.state === 'CLOSED' ? 'partial' : qa ? QA_STATUS[qa.status] : 'review';
+      let status: WorkStatus = p.state === 'MERGED' ? 'merged' : p.state === 'CLOSED' ? 'partial' : qa ? QA_STATUS[qa.status] : 'review';
+      // Ready to merge only when QA passed AND CI is not red (the Golden Gong never merges a failing build).
+      if (status === 'ready' && p.checks === 'failing') status = 'fix';
       items.push({ id: `cf:${r.id}!${p.number}`, kind, title: `PR #${p.number} — ${p.title}`, pavilion, status, assignee: null, source: 'live', url: p.url });
     }
   }
