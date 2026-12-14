@@ -39,6 +39,8 @@ export interface WorkItem {
   assignee: string | null;
   source: Source;
   url?: string;
+  /** Which live system the item was read from ('github', 'cubefarm'); absent for simulated items. */
+  origin?: string;
   createdAt: number;
   doneAt?: number;
 }
@@ -97,6 +99,8 @@ export interface CityState {
   shipped: Partial<Record<WorkKind, number>>;
   autoMerge: boolean;
   counter: number;
+  /** Agents read from live orchestrators; never persisted. */
+  liveAgents?: LiveAgent[];
 }
 
 // ---------- deterministic RNG (mulberry32) ----------
@@ -425,11 +429,38 @@ function stepConstruction(s: CityState, dtMin: number, power: number): void {
 }
 
 // ---------- live data (read-only) ----------
-/** Replace all live items with a fresh read from a live source. The simulation never advances them. */
-export function ingestLive(s: CityState, items: Omit<WorkItem, 'createdAt' | 'reviewFails' | 'progress'>[]): void {
-  s.work = s.work.filter((w) => w.source !== 'live');
-  for (const it of items) s.work.push({ ...it, createdAt: s.minutes, reviewFails: 0, progress: it.status === 'merged' ? 1 : 0 });
-  log(s, 'live', `Lecture LIVE : ${items.length} éléments GitHub mappés sur les pavillons.`, 'live');
+/** An agent read from a live orchestrator (Cubefarm, Agent Office). Shown, never simulated. */
+export interface LiveAgent {
+  id: string;
+  name: string;
+  pavilion: PavilionId | null;
+  status: string;
+  task: string;
+  waiting: boolean;
+  origin: string;
+}
+
+export type LiveItem = Omit<WorkItem, 'createdAt' | 'reviewFails' | 'progress'>;
+
+/**
+ * Replace the live items of one origin with a fresh read. The simulation never advances them, and items of other
+ * origins (another live source, the simulation) are untouched. Logs only when the count changes, so a 250 ms
+ * websocket stream does not flood the R10 journal.
+ */
+export function ingestLive(s: CityState, items: LiveItem[], origin = 'github', roster?: LiveAgent[]): void {
+  const before = s.work.filter((w) => w.source === 'live' && (w.origin ?? 'github') === origin).length;
+  const keep = new Map(s.work.filter((w) => w.source === 'live' && (w.origin ?? 'github') === origin).map((w) => [w.id, w.createdAt]));
+  s.work = s.work.filter((w) => !(w.source === 'live' && (w.origin ?? 'github') === origin));
+  for (const it of items)
+    s.work.push({ ...it, origin, createdAt: keep.get(it.id) ?? s.minutes, reviewFails: 0, progress: it.status === 'merged' ? 1 : 0 });
+  if (roster) s.liveAgents = [...(s.liveAgents ?? []).filter((a) => a.origin !== origin), ...roster];
+  if (before !== items.length) log(s, 'live', `Lecture LIVE ${origin} : ${items.length} éléments mappés sur les pavillons.`, 'live');
+}
+
+/** Forget everything read from one live origin (disconnect). */
+export function dropLive(s: CityState, origin: string): void {
+  s.work = s.work.filter((w) => !(w.source === 'live' && (w.origin ?? 'github') === origin));
+  s.liveAgents = (s.liveAgents ?? []).filter((a) => a.origin !== origin);
 }
 
 // ---------- main tick ----------

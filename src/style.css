@@ -68,3 +68,6 @@ form { display: flex; gap: 6px; } form input { flex: 1; background: #0f161e; col
 .err { color: #fca5a5; } .ok { color: #86efac; }
 body.architect #app canvas { cursor: crosshair; }
 @media (max-width: 900px) { #topbar nav { display: none; } .kanban, .agents, .offers { grid-template-columns: repeat(2, 1fr); } #missions { width: 220px; } }
+.agent.live { border-left: 3px solid #34d399; }
+.act.waiting { color: #fca5a5; }
+code { background: rgba(255,255,255,.08); padding: 0 4px; border-radius: 3px; }

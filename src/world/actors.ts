@@ -24,6 +24,8 @@ export class Actors {
   private heads: THREE.InstancedMesh;
   private pos = new Map<string, THREE.Vector3>();
   private drones: THREE.InstancedMesh;
+  private liveBodies: THREE.InstancedMesh;
+  private liveHalos: THREE.InstancedMesh;
   private enclaveMeshes = new Map<string, { solid: THREE.Mesh; blueprint: THREE.Mesh }>();
   private traffic: { mesh: THREE.Mesh; angle: number; lane: number; speed: number }[] = [];
   readonly tram: THREE.Group;
@@ -41,7 +43,12 @@ export class Actors {
     this.bodies.castShadow = this.heads.castShadow = true;
     this.drones = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.7), MATERIALS.gold, 64);
     this.drones.count = 0;
-    this.group.add(this.bodies, this.heads, this.drones);
+    // Agents read from a live orchestrator: white-gold figures standing on an emerald halo (never simulated).
+    this.liveBodies = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.3, 0.95, 4, 8), new THREE.MeshStandardMaterial({ color: '#f7f1e1', roughness: 0.5, emissive: '#c9a34e', emissiveIntensity: 0.25 }), 200);
+    this.liveHalos = new THREE.InstancedMesh(new THREE.RingGeometry(0.45, 0.7, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#34d399', transparent: true, opacity: 0.85 }), 200);
+    this.liveBodies.count = this.liveHalos.count = 0;
+    this.liveBodies.castShadow = true;
+    this.group.add(this.bodies, this.heads, this.drones, this.liveBodies, this.liveHalos);
 
     // Autonomous traffic: 14 solar cars on the two boulevard lanes, opposite directions.
     const carGeo = new THREE.BoxGeometry(1.9, 0.9, 4.2);
@@ -153,6 +160,7 @@ export class Actors {
     });
     this.drones.instanceMatrix.needsUpdate = true;
 
+    this.updateLive(s, time);
     this.updateEnclaves(s, time);
 
     for (const c of this.traffic) {
@@ -165,6 +173,37 @@ export class Actors {
     const tp = polar((this.tramAngle * 180) / Math.PI, RINGS.tram.r);
     this.tram.position.set(tp.x, 0, tp.z);
     this.tram.rotation.y = this.tramAngle + Math.PI;
+  }
+
+  private updateLive(s: CityState, time: number): void {
+    const live = (s.liveAgents ?? []).slice(0, 200);
+    const perPav = new Map<string, number>();
+    let n = 0;
+    for (const a of live) {
+      let x = 0;
+      let z = -16;
+      if (a.pavilion) {
+        const k = perPav.get(a.pavilion) ?? 0;
+        perPav.set(a.pavilion, k + 1);
+        const p = polar(PAVILION_BY_ID[a.pavilion].angleDeg - 16 + (k % 9) * 4, 88.5 + Math.floor(k / 9) * 2.2);
+        x = p.x;
+        z = p.z;
+      }
+      const busy = a.status === 'working' ? Math.abs(Math.sin(time * 6 + n)) * 0.06 : 0;
+      this.tmp.position.set(x, 0.8 + busy, z);
+      this.tmp.rotation.set(0, 0, 0);
+      this.tmp.scale.setScalar(1);
+      this.tmp.updateMatrix();
+      this.liveBodies.setMatrixAt(n, this.tmp.matrix);
+      this.tmp.position.y = 0.06;
+      this.tmp.updateMatrix();
+      this.liveHalos.setMatrixAt(n, this.tmp.matrix);
+      this.liveHalos.setColorAt(n, this.color.set(a.waiting ? '#ef4444' : a.status === 'working' ? '#34d399' : '#64748b'));
+      n++;
+    }
+    this.liveBodies.count = this.liveHalos.count = n;
+    this.liveBodies.instanceMatrix.needsUpdate = this.liveHalos.instanceMatrix.needsUpdate = true;
+    if (this.liveHalos.instanceColor) this.liveHalos.instanceColor.needsUpdate = true;
   }
 
   private updateEnclaves(s: CityState, time: number): void {

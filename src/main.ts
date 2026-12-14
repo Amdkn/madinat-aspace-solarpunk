@@ -4,8 +4,9 @@ import * as THREE from 'three';
 import './style.css';
 import { LANDMARKS, RINGS, angleOf, radiusOf, zoneAt } from './domain/layout';
 import { PAVILIONS, type PavilionId } from './domain/ontology';
-import { commissionEnclave, createCity, decideOne, deserialize, grantBatchGo, hourOf, ingestLive, serialize, tick, type CityState } from './domain/sim';
+import { commissionEnclave, createCity, decideOne, deserialize, grantBatchGo, hourOf, dropLive, ingestLive, serialize, tick, type CityState } from './domain/sim';
 import { fetchLive, parseRepo } from './adapters/github';
+import { connectCubefarm, parseWsUrl } from './adapters/cubefarm';
 import { buildCity } from './world/city';
 import { Actors } from './world/actors';
 import { Player, type Input } from './world/player';
@@ -67,8 +68,15 @@ const hud = new Hud({
     setArchitect(true);
   },
   loadLive: (raw) => void loadLive(raw),
+  connectCubefarm: (raw) => startCubefarm(raw),
+  disconnectCubefarm: () => {
+    stopCubefarm?.();
+    stopCubefarm = null;
+    hud.cubefarm = null;
+    dropLive(state, 'cubefarm');
+  },
   clearLive: () => {
-    state.work = state.work.filter((w) => w.source !== 'live');
+    dropLive(state, 'github');
     hud.liveRepo = null;
     setUrl('');
   },
@@ -105,6 +113,32 @@ async function loadLive(raw: string): Promise<void> {
     hud.liveError = `Lecture impossible : ${(e as Error).message}`;
   }
 }
+let stopCubefarm: (() => void) | null = null;
+function startCubefarm(raw: string): void {
+  const url = parseWsUrl(raw);
+  if (!url) {
+    hud.cubefarm = { url: raw, state: 'error', detail: 'URL attendue : ws://hôte:port/ws', demo: false };
+    return;
+  }
+  stopCubefarm?.();
+  hud.cubefarm = { url, state: 'connecting', detail: '', demo: false };
+  stopCubefarm = connectCubefarm(
+    url,
+    (c, demo) => {
+      ingestLive(state, c.items, 'cubefarm', c.roster);
+      if (hud.cubefarm) hud.cubefarm.demo = demo;
+    },
+    (st, detail) => {
+      if (!hud.cubefarm) return;
+      if (st === 'live' && hud.cubefarm.state !== 'live') hud.toast(`Cubefarm LIVE : ${url}`);
+      hud.cubefarm.state = st;
+      hud.cubefarm.detail = detail;
+    },
+  );
+}
+const cfParam = params.get('cubefarm');
+if (cfParam) startCubefarm(cfParam);
+
 const liveParam = parseRepo(params.get('live'));
 if (liveParam) void loadLive(liveParam);
 
@@ -284,7 +318,7 @@ function loop(): void {
   saveTimer += dt;
   if (saveTimer > 10) {
     saveTimer = 0;
-    store.set(SAVE_KEY, serialize({ ...state, work: state.work.filter((w) => w.source === 'sim') }));
+    store.set(SAVE_KEY, serialize({ ...state, work: state.work.filter((w) => w.source === 'sim'), liveAgents: [] }));
   }
   renderer.render(scene, camera);
   requestAnimationFrame(loop);

@@ -18,6 +18,8 @@ export interface HudCallbacks {
   pickOffer(offerId: string): void;
   loadLive(repo: string): void;
   clearLive(): void;
+  connectCubefarm(url: string): void;
+  disconnectCubefarm(): void;
   exportJournal(): void;
   reset(): void;
   toggleAutoMerge(): void;
@@ -37,6 +39,7 @@ export class Hud {
   pavilion: PavilionId = 'rd';
   liveRepo: string | null = null;
   liveError: string | null = null;
+  cubefarm: { url: string; state: string; detail: string; demo: boolean } | null = null;
   private radar: CanvasRenderingContext2D;
   private toastTimer = 0;
 
@@ -48,7 +51,9 @@ export class Hud {
     this.el('panel').addEventListener('submit', (e) => {
       e.preventDefault();
       const input = (e.target as HTMLFormElement).querySelector('input');
-      if (input) cb.loadLive(input.value);
+      if (!input) return;
+      if (input.name === 'cubefarm') cb.connectCubefarm(input.value);
+      else cb.loadLive(input.value);
     });
   }
 
@@ -86,6 +91,7 @@ export class Hud {
     if (act === 'export') this.cb.exportJournal();
     if (act === 'reset') this.cb.reset();
     if (act === 'clear-live') this.cb.clearLive();
+    if (act === 'cf-off') this.cb.disconnectCubefarm();
     if (act === 'automerge') this.cb.toggleAutoMerge();
     this.el('panel').dataset.sig = '';
   }
@@ -185,7 +191,7 @@ export class Hud {
 
   private renderPanel(s: CityState): void {
     // Re-render only when something visible changed (cheap signature), so buttons stay clickable.
-    const sig = `${this.panel}|${this.pavilion}|${s.work.length}|${s.work.filter((w) => w.status === 'merged').length}|${s.approvals.length}|${s.journal.length}|${s.enclaves.map((e) => e.status).join()}|${Math.floor(s.attention.points)}|${this.liveRepo}|${this.liveError}|${s.autoMerge}|${Math.floor(s.minutes / 10)}`;
+    const sig = `${this.panel}|${this.pavilion}|${s.work.length}|${s.work.filter((w) => w.status === 'merged').length}|${s.approvals.length}|${s.journal.length}|${s.enclaves.map((e) => e.status).join()}|${Math.floor(s.attention.points)}|${this.liveRepo}|${this.liveError}|${this.cubefarm?.state}|${(s.liveAgents ?? []).map((a) => a.status[0]).join('')}|${s.autoMerge}|${Math.floor(s.minutes / 10)}`;
     const panel = this.el('panel');
     if (panel.dataset.sig === sig) return;
     panel.dataset.sig = sig;
@@ -222,7 +228,14 @@ export class Hud {
     return `<h2 style="border-color:${p.color}">${esc(p.name)} <small>${esc(p.code)}</small></h2>
       <p>Produit : <b>${r.label}</b> · Intrants en stock : ${needs} · Livrés : ${s.shipped[p.produces] ?? 0} <span class="badge sim">SIM</span></p>
       <div class="agents">${staff.map((a) => `<div class="agent"><b>${esc(a.name)}</b> <small>${a.role}</small><span class="act ${a.activity}">${a.activity}</span><div class="needs"><i style="width:${a.needs.energy * 100}%" title="énergie"></i><i style="width:${a.needs.focus * 100}%" title="focus"></i><i style="width:${a.needs.social * 100}%" title="social"></i></div></div>`).join('')}</div>
+      ${this.liveRoster(s, p.id)}
       ${this.kanban(s.work.filter((w) => w.pavilion === p.id))}`;
+  }
+
+  private liveRoster(s: CityState, id: PavilionId): string {
+    const live = (s.liveAgents ?? []).filter((a) => a.pavilion === id);
+    if (!live.length) return '';
+    return `<h3>Agents réels <span class="badge live">LIVE</span></h3><div class="agents">${live.map((a) => `<div class="agent live"><b>${esc(a.name)}</b> <small>${esc(a.origin)}</small><span class="act ${a.waiting ? 'waiting' : a.status === 'working' ? 'working' : 'resting'}">${esc(a.status)}</span><small>${esc(a.task)}</small></div>`).join('')}</div>`;
   }
 
   private approvalsHtml(s: CityState): string {
@@ -261,6 +274,9 @@ export class Hud {
       <form><input name="repo" placeholder="owner/repo (public)" value="${esc(this.liveRepo ?? '')}" /><button>Brancher</button></form>
       ${this.liveRepo ? `<p>Branché sur <b>${esc(this.liveRepo)}</b> · ${s.work.filter((w) => w.source === 'live').length} éléments · <button data-act="clear-live">Débrancher</button></p>` : '<p>Les issues et PR réelles apparaissent sur les Kanban des pavillons, marquées LIVE. Rien n\'est jamais écrit sur GitHub.</p>'}
       ${this.liveError ? `<p class="err">${esc(this.liveError)}</p>` : ''}
+      <h3>Orchestrateur Cubefarm (LIVE, lecture seule)</h3>
+      <form><input name="cubefarm" placeholder="ws://127.0.0.1:4471/ws" value="${esc(this.cubefarm?.url ?? '')}" /><button>Connecter</button></form>
+      ${this.cubefarm ? `<p>État : <b>${esc(this.cubefarm.state)}</b>${this.cubefarm.demo ? ' (démo Cubefarm)' : ''} · ${(s.liveAgents ?? []).filter((a) => a.origin === 'cubefarm').length} agents réels · <button data-act="cf-off">Déconnecter</button></p>${this.cubefarm.state === 'error' ? `<p class="err">${esc(this.cubefarm.detail)}</p>` : ''}` : '<p>Lancez <code>npx cubefarm --demo --floors 8</code> (ou votre vrai bureau) : l\'étage 1 devient la Forge, les étages suivants suivent la chaîne de valeur.</p>'}
       <h3>Partie</h3><p>Sauvegarde automatique locale toutes les 10 s. <button data-act="reset">Nouvelle cité</button></p>`;
   }
 }
