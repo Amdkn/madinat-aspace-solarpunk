@@ -620,14 +620,14 @@ const SingleDepartmentPavilion: React.FC<{
         <PillBillboardTag
           position={[0, 6.4, 13.9]}
           title={`${dept.code} · ${dept.name}`}
-          subtitle={`VP ${dept.vpName} · ${dept.opsPerSec}`}
+          subtitle={dept.code}
           accentColor={dept.color}
           width={5.4}
         />
         <PillBillboardTag
           position={[0, 6.4, -13.9]}
           title={`${dept.code} · ${dept.name}`}
-          subtitle={`VP ${dept.vpName} · ${dept.opsPerSec}`}
+          subtitle={dept.code}
           accentColor={dept.color}
           width={5.4}
         />
@@ -651,7 +651,7 @@ const SingleDepartmentPavilion: React.FC<{
           <PillBillboardTag
             position={[0, 2.35, 0]}
             title={`[E] ENTRER STUDIO ${dept.appSlug.toUpperCase()}`}
-            subtitle={dept.opsPerSec}
+            subtitle={dept.code}
             accentColor={dept.color}
             width={2.9}
           />

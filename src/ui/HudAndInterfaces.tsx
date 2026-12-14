@@ -93,9 +93,6 @@ const MinimapRadarSvg: React.FC<{ rogueDroneNeutralized: boolean }> = React.memo
 export const TopTrimodalBar: React.FC = () => {
   const interfaceMode = useWorldStore((s) => s.interfaceMode);
   const setInterfaceMode = useWorldStore((s) => s.setInterfaceMode);
-  const treasuryEur = useWorldStore((s) => s.treasuryEur);
-  const harmonyStars = useWorldStore((s) => s.harmonyStars);
-  const opsPerSecTotal = useWorldStore((s) => s.opsPerSecTotal);
   const sunPreset = useWorldStore((s) => s.sunPreset);
   const setSunPreset = useWorldStore((s) => s.setSunPreset);
   const setPhoneOpen = useWorldStore((s) => s.setPhoneOpen);
@@ -244,20 +241,11 @@ export const TopTrimodalBar: React.FC = () => {
             <span style={{ color: '#fde68a' }}>${orchSnapshot.agents.reduce((n, a) => n + a.costUsd, 0).toFixed(2)}</span>
           </div>
         ) : (
-          <>
-            <div className="font-mono-tech" style={{ fontSize: 11, color: '#5eead4', fontWeight: 600, whiteSpace: 'nowrap' }}>
-              {Math.round(opsPerSecTotal / 1000)}k ops/s
-              <SimTag />
-            </div>
-            <div className="font-mono-tech" style={{ fontSize: 11, color: '#fde68a', fontWeight: 700, whiteSpace: 'nowrap' }}>
-              {Math.round(treasuryEur / 1000)}k €
-            </div>
-          </>
+          <div className="font-mono-tech" style={{ fontSize: 11, color: '#94a3b8', fontWeight: 600, whiteSpace: 'nowrap' }}>
+            aucun agent branché
+            <SimTag />
+          </div>
         )}
-        <div title="Indice d'Harmonie Solarpunk" style={{ color: '#fbbf24', fontSize: 11.5, letterSpacing: 1, whiteSpace: 'nowrap' }}>
-          {'★'.repeat(harmonyStars)}
-          <span style={{ opacity: 0.25 }}>{'★'.repeat(5 - harmonyStars)}</span>
-        </div>
 
         <button
           data-testid="mission-btn"
@@ -1222,7 +1210,7 @@ export const CompanionFlatInterfaces: React.FC<{ mode: 'garden' | 'desktop' }> =
               </div>
               <div style={{ fontSize: 17, fontWeight: 800, marginTop: 4 }}>{d.name}</div>
               <div style={{ fontSize: 12, opacity: 0.75, marginTop: 4 }}>
-                VP {d.vpName} · {d.opsPerSec} · {d.efficiencyDelta}
+                {d.bridgePillar}
               </div>
               <button
                 onClick={() => {

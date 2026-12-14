@@ -436,7 +436,7 @@ export const useWorldStore = create<WorldState>((set, get) => ({
         treasuryEur: s.treasuryEur + (wasMissionDone ? 8000 : 24000),
         harmonyStars: Math.min(5, s.harmonyStars + (wasMissionDone ? 0 : 1)),
         completedMissionIds: wasMissionDone ? s.completedMissionIds : [...s.completedMissionIds, 'm-souk'],
-        toastMessage: `Villa Patricienne « ${bp?.title} » opérationnelle ! (+18 400 ops/s · Mission Terraformation réussie)`,
+        toastMessage: `Villa Patricienne « ${bp?.title} » opérationnelle ! (Mission Terraformation réussie)`,
       });
     } else {
       set({ constructingBlueprint: { ...s.constructingBlueprint, progress: next } });
@@ -480,7 +480,7 @@ export const useWorldStore = create<WorldState>((set, get) => ({
       resolvedNeedsIds: [...new Set([...s.resolvedNeedsIds, streamId])],
       treasuryEur: s.treasuryEur + 4200,
       opsPerSecTotal: s.opsPerSecTotal + 2100,
-      toastMessage: `Décision humaine validée pour ${streamId.toUpperCase()} (+4 200 € flux débloqué)`,
+      toastMessage: `Décision humaine validée pour ${streamId.toUpperCase()}`,
     })),
 
   jumpToNextAgentNeedingYou: () => {
@@ -532,7 +532,7 @@ export const useWorldStore = create<WorldState>((set, get) => ({
         harmonyStars: Math.min(5, s.harmonyStars + 1),
         treasuryEur: s.treasuryEur + 18000,
         completedMissionIds: [...new Set([...s.completedMissionIds, 'm-drone'])],
-        toastMessage: 'DRONE FANTÔME RECALIBRÉ SOUS BAIL CONCORDIA (TTL 300s) ! +1★ Harmonie & +18 000 €',
+        toastMessage: 'DRONE FANTÔME RECALIBRÉ SOUS BAIL CONCORDIA (TTL 300s) !',
       };
     }),
 

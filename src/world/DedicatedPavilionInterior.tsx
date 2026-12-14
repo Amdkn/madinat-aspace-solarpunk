@@ -257,8 +257,8 @@ const InteriorStudioRoom: React.FC<{ deptId: string }> = ({ deptId }) => {
     }
     return [
       createDepartmentArtTexture(dept, `${dept.bridgePillar} · HUB`, dept.color),
-      createDepartmentArtTexture(dept, `VP ${dept.vpName}`, '#f59e0b'),
-      createDepartmentArtTexture(dept, dept.opsPerSec, '#14b8a6'),
+      createDepartmentArtTexture(dept, dept.code, '#f59e0b'),
+      createDepartmentArtTexture(dept, dept.bridgePillar, '#14b8a6'),
     ];
   }, [dept]);
   useEffect(() => () => wallArtTextures.forEach((t) => t.dispose()), [wallArtTextures]);
@@ -348,7 +348,7 @@ const InteriorStudioRoom: React.FC<{ deptId: string }> = ({ deptId }) => {
         <PillBillboardTag
           position={[0, 2.58, 0]}
           title={`[E] COMMAND DECK · /${dept.appSlug.toUpperCase()}`}
-          subtitle={`${dept.opsPerSec} · VP ${dept.vpName}`}
+          subtitle={dept.code}
           accentColor={dept.color}
           width={2.65}
           maxDist={16}

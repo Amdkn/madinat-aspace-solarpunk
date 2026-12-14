@@ -3,6 +3,7 @@
 import type { CfServerEvent } from './cubefarmContract.ts';
 import { applyCfEvent, emptyCfState, toSnapshot } from './cubefarmMapper.ts';
 import type { OrchestratorPort } from './port.ts';
+import { foldLive, foldLogs, setWatchSender, type LogLine } from './agentLogs.ts';
 
 export function cubefarmAdapter(wsUrl: string): OrchestratorPort {
   return {
@@ -25,6 +26,9 @@ export function cubefarmAdapter(wsUrl: string): OrchestratorPort {
       const open = () => {
         onState('connecting', wsUrl);
         ws = new WebSocket(wsUrl);
+        const sock = ws;
+        // Say which floor's terminal lines this tab shows (shared/watch.ts): the desks near the player.
+        sock.onopen = () => setWatchSender((floor) => sock.readyState === WebSocket.OPEN && sock.send(JSON.stringify({ type: 'lines', floor, agents: [], workers: true })));
         ws.onmessage = (m) => {
           let ev: CfServerEvent;
           try {
@@ -32,6 +36,15 @@ export function cubefarmAdapter(wsUrl: string): OrchestratorPort {
           } catch {
             return;
           }
+          // Terminal lines and the live fields the desk screens draw (Cubefarm's own Desk monitors read the same).
+          if (ev.type === 'logs') {
+            const e = ev as unknown as { tails: Record<string, LogLine[]>; catchUp?: boolean };
+            foldLogs(e.tails ?? {}, e.catchUp);
+            return;
+          }
+          if (ev.type === 'snapshot') foldLive(((ev as unknown as { data: { agents: [] } }).data.agents ?? []) as never);
+          else if (ev.type === 'agent') foldLive([(ev as unknown as { agent: never }).agent]);
+          else if (ev.type === 'agents') foldLive((ev as unknown as { agents: never[] }).agents ?? []);
           if (ev.type === 'snapshot') {
             applyCfEvent(st, ev);
             delay = 1000;
@@ -41,6 +54,7 @@ export function cubefarmAdapter(wsUrl: string): OrchestratorPort {
         };
         ws.onerror = () => onState('error', `Impossible de joindre ${wsUrl}`);
         ws.onclose = () => {
+          setWatchSender(null);
           if (stopped) return;
           onState('connecting', `reconnexion dans ${Math.round(delay / 1000)} s`);
           retry = setTimeout(open, delay);
