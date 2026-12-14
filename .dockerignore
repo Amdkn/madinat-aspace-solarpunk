@@ -1,0 +1,7 @@
+node_modules
+dist
+.git
+.madinat-home
+*.log
+blender
+docs

@@ -1,0 +1,8 @@
+{
+  "_note": "Entreprises du portefeuille LD01 dans l'ordre du fondateur. 'repos' = étages Cubefarm (owner/name) qui les construisent. Les repos demo-co/* sont ceux de cubefarm --demo : remplace-les par les vrais dans MADINAT_HOME/portfolio.json.",
+  "companies": [
+    { "id": "ENT-001", "order": 1, "name": "A'Space Business Marketplace", "domain": "LD01", "offer": "MKT-01..06 × Basic/Pro/Plus/Platform", "repos": ["demo-co/pixel-todo", "Amdkn/madinat-aspace-solarpunk"], "color": "#f59e0b", "angleDeg": 112 },
+    { "id": "OMK", "order": 2, "name": "OMK Office", "domain": "LD01", "offer": "Pavillon client", "repos": ["demo-co/weather-api"], "color": "#22d3ee", "angleDeg": 247 },
+    { "id": "LIBERTY-RIDE", "order": 3, "name": "Liberty Ride", "domain": "LD01", "offer": "Pavillon client", "repos": [], "color": "#a3e635", "angleDeg": 338 }
+  ]
+}
