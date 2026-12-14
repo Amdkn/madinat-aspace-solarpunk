@@ -8,6 +8,7 @@ import { useWorldStore } from '../store/useWorldStore';
 import { ArticulatedCharacter } from './ArticulatedCharacter';
 import { ContactShadowDisc } from './ContactShadowDisc';
 import { createPillBadgeTexture, SHARED_MATERIALS, toonMat } from './ShadersAndMaterials';
+import { useAgentScreenTexture, useBoardTexture } from './screens/useLiveScreens';
 
 useGLTF.preload('/models/desk_props.glb');
 useGLTF.preload('/models/lounge.glb');
@@ -186,60 +187,7 @@ function getKeyboardTexture() {
   return sharedKeyboardTex;
 }
 
-function createTerminalScreenTexture(stream: DepartmentStream, deptColor: string, urgent: boolean): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 304;
-  const ctx = c.getContext('2d')!;
-
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 0, 512, 304);
-
-  ctx.fillStyle = '#1e293b';
-  ctx.fillRect(0, 0, 512, 34);
-  ['#ef4444', '#f59e0b', '#22c55e'].forEach((col, i) => {
-    ctx.fillStyle = col;
-    ctx.beginPath();
-    ctx.arc(18 + i * 18, 17, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-  });
-  const shortName = stream.agentName.split('//')[0].trim();
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = '700 14px "JetBrains Mono", Consolas, monospace';
-  ctx.fillText(`${shortName.toLowerCase()}@madinat-forge — ${stream.role}`, 76, 21);
-
-  ctx.font = '600 14px "JetBrains Mono", Consolas, monospace';
-  ctx.fillStyle = '#38bdf8';
-  ctx.fillText(`● SOP_EXEC: ${stream.id.toUpperCase()} · LATENCE 11ms`, 18, 68);
-  ctx.fillStyle = urgent ? '#fca5a5' : '#4ade80';
-  ctx.fillText(`✓ STATUT: ${urgent ? 'ATTENTE VISA S0 HUMAN:AMDKN' : stream.statusLabel}`, 18, 96);
-
-  ctx.fillStyle = '#f1f5f9';
-  const words = stream.task.split(' ');
-  let line = '';
-  let y = 132;
-  for (const w of words) {
-    const test = line ? `${line} ${w}` : w;
-    if (test.length > 46) {
-      ctx.fillText(`  ${line}`, 18, y);
-      y += 22;
-      line = w;
-    } else {
-      line = test;
-    }
-  }
-  if (line) ctx.fillText(`  ${line}`, 18, y);
-
-  for (let i = 0; i < 18; i++) {
-    const h = 18 + ((i * 29 + shortName.charCodeAt(0) * 7) % 44);
-    ctx.fillStyle = urgent ? '#f59e0b' : deptColor;
-    ctx.fillRect(20 + i * 26, 280 - h, 16, h);
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
+// The desk monitor now shows the agent's real terminal (screens/useLiveScreens.ts, Cubefarm's painters).
 
 // 1. GENUINE CUBEFARM WORKSTATION (Cel-shaded honey-oak desk + ink outlines, 5-star swivel chair, framed terminal, GLB props, seated agent)
 export const CubeFarmWorkstation: React.FC<{
@@ -269,7 +217,7 @@ export const CubeFarmWorkstation: React.FC<{
   const { scene: propsScene } = useGLTF('/models/desk_props.glb');
   const { scene: plantsScene } = useGLTF('/models/plants.glb');
 
-  const { mugObj, booksObj, succObj, screenTex, kbTex } = useMemo(() => {
+  const { mugObj, booksObj, succObj, kbTex } = useMemo(() => {
     const mug = cloneAndPaintPiece(propsScene, 'mug', DESK_PROP_PALETTE, {
       Mug: toonMat(deptColor),
     });
@@ -279,11 +227,10 @@ export const CubeFarmWorkstation: React.FC<{
       DESK_PROP_PALETTE,
     );
     const succ = cloneAndPaintPiece(plantsScene, 'succulent', PLANT_PALETTE);
-    const stex = createTerminalScreenTexture(stream, deptColor, needsHuman);
-    return { mugObj: mug, booksObj: books, succObj: succ, screenTex: stex, kbTex: getKeyboardTexture() };
-  }, [propsScene, plantsScene, stream, deptColor, needsHuman, phaseOffset]);
-
-  useEffect(() => () => screenTex.dispose(), [screenTex]);
+    return { mugObj: mug, booksObj: books, succObj: succ, kbTex: getKeyboardTexture() };
+  }, [propsScene, plantsScene, deptColor, phaseOffset]);
+  const screenRef = useRef<THREE.Mesh>(null);
+  const screenTex = useAgentScreenTexture(stream.id, deptColor, screenRef);
 
   const shortName = stream.agentName.split('//')[0].trim();
   const deskWood = toonMat('#dfa968');
@@ -343,7 +290,7 @@ export const CubeFarmWorkstation: React.FC<{
             <boxGeometry args={[1.14, 0.68, 0.045]} />
             <Outlines thickness={0.014} color={INK} />
           </mesh>
-          <mesh position={[0, 0, 0.024]}>
+          <mesh ref={screenRef} position={[0, 0, 0.024]}>
             <planeGeometry args={[1.06, 0.6]} />
             <meshBasicMaterial map={screenTex} toneMapped={false} />
           </mesh>
@@ -531,69 +478,8 @@ export const WallKanbanBoard: React.FC<{
   rotationY?: number;
   dept: SolarDepartment;
 }> = ({ position, rotationY = 0, dept }) => {
-  const tex = useMemo(() => {
-    const c = document.createElement('canvas');
-    c.width = 1024;
-    c.height = 540;
-    const ctx = c.getContext('2d')!;
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, 1024, 540);
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(0, 0, 1024, 72);
-    ctx.fillStyle = dept.color;
-    ctx.fillRect(0, 68, 1024, 5);
-
-    ctx.fillStyle = '#f8fafc';
-    const titleTxt = `${dept.code} · ${dept.name}`;
-    let tSize = 26;
-    while (tSize > 16) {
-      ctx.font = `700 ${tSize}px "Plus Jakarta Sans", "Segoe UI", sans-serif`;
-      if (ctx.measureText(titleTxt).width <= 570) break;
-      tSize -= 1;
-    }
-    ctx.fillText(titleTxt, 28, 44, 570);
-    ctx.fillStyle = '#5eead4';
-    ctx.font = '600 19px "JetBrains Mono", monospace';
-    ctx.textAlign = 'right';
-    ctx.fillText(`${dept.opsPerSec} · VP ${dept.vpName}`, 996, 44, 370);
-    ctx.textAlign = 'left';
-
-    const cols = ['BACKLOG IA', 'EN EXÉCUTION', 'VISA S0 R10', 'DÉPLOYÉ ✓'];
-    cols.forEach((colName, ci) => {
-      const cx = 24 + ci * 248;
-      ctx.fillStyle = '#172033';
-      ctx.beginPath();
-      ctx.roundRect(cx, 94, 232, 422, 12);
-      ctx.fill();
-      ctx.fillStyle = ci === 2 ? '#fbbf24' : '#94a3b8';
-      ctx.font = '700 18px "JetBrains Mono", monospace';
-      ctx.fillText(colName, cx + 16, 128);
-
-      for (let k = 0; k < 3; k++) {
-        const cy = 150 + k * 116;
-        ctx.fillStyle = ci === 2 && k === 0 ? 'rgba(245, 158, 11, 0.24)' : '#233048';
-        ctx.beginPath();
-        ctx.roundRect(cx + 12, cy, 208, 98, 10);
-        ctx.fill();
-        ctx.fillStyle = ci === 3 ? '#34d399' : dept.color;
-        ctx.fillRect(cx + 22, cy + 16, 52, 8);
-        ctx.fillStyle = '#f1f5f9';
-        ctx.font = '600 16px "Plus Jakarta Sans", sans-serif';
-        const label = dept.streams[(k + ci) % dept.streams.length]?.agentName.split('//')[0].trim() ?? 'Holon';
-        ctx.fillText(`${label} · Flux #${ci + 1}${k + 1}`, cx + 22, cy + 50);
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '500 14px "JetBrains Mono", monospace';
-        ctx.fillText(`SLA ${(99.1 + k * 0.3).toFixed(1)}% · ${dept.bridgePillar}`, cx + 22, cy + 78);
-      }
-    });
-
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
-    return t;
-  }, [dept]);
-
-  useEffect(() => () => tex.dispose(), [tex]);
+  // Cubefarm's whiteboard: the floor's real issues and PRs (screens/cubefarmScreens.ts drawBoard).
+  const tex = useBoardTexture(dept);
 
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
