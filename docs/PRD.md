@@ -37,8 +37,15 @@ Cinq moteurs de jeu, chacun traduit en fonction d'entreprise (Art Bible §12) :
 - **U-10** Journal R10 horodaté et sourcé, export JSON ; sauvegarde locale toutes les 10 s.
 - **U-11** HUD : radar des anneaux, missions = vraies décisions, énergie, horloge, vitesses ×1/×10/×60/pause.
 
+### P0 v2.1 — livrées et testées
+- **U-12** Cubefarm LIVE en lecture seule : étages → pavillons, issues/PR/QA → Kanban, agents réels visibles (ADR-006).
+- **U-13** Missions balisées : balise lumineuse, ligne radar, distance ; priorité course active, puis Gong d'Or.
+- **U-14** Liberty Ride : offre de course (6h–23h, expire après 90 min), prise en charge et dépose en supercar arrêtée, retard = demi-tarif, registre SIM.
+- **U-15** Couronne franchissable par 8 avenues seulement (ADR-007).
+- **U-16** Galerie des Portails : Dunes solaires (contre-la-montre, record sauvegardé), Planétarium (WorkGraph en holons), Grille d'architecte (kit modulaire).
+
 ### P1 — prochaines itérations (voir ROADMAP)
-- **U-20** Adaptateurs Cubefarm / Agent Office derrière le même port (code v1 `src/orchestrator/*` à porter).
+- **U-20** Adaptateur Agent Office derrière la même forme que Cubefarm.
 - **U-21** Écriture réelle protégée : merge depuis le Gong, embauche, avec confirmation et reçu.
 - **U-22** Assets GLB de la Blender Factory à la place des primitives (Art Bible §11, L3).
 - **U-23** Intérieurs à étages (dollhouse), portails R&D jouables.
