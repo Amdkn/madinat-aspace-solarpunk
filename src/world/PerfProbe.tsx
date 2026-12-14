@@ -7,6 +7,12 @@ export const PERF_ON = typeof location !== 'undefined' && new URLSearchParams(lo
 
 export function PerfProbe() {
   const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
+  useEffect(() => {
+    // Exposed for scripts/perf-scan.mjs (diagnosis only).
+    Object.assign(window as object, { __scene: scene, __camera: camera, __gl: gl });
+  }, [scene, camera, gl]);
   const acc = useRef({ t: 0, n: 0 });
   const el = useRef<HTMLDivElement | null>(null);
   useEffect(() => {

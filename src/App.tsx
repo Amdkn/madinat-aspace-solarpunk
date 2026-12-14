@@ -1,5 +1,6 @@
 import React, { Suspense, useEffect, useMemo } from 'react';
 import { PERF_ON, PerfProbe } from './world/PerfProbe';
+import { OPT_OFF, StaticOptimizer } from './world/StaticOptimizer';
 import { Canvas } from '@react-three/fiber';
 import { Sky } from '@react-three/drei';
 import * as THREE from 'three';
@@ -184,6 +185,7 @@ export const App: React.FC = () => {
                 camera={{ position: [0, 5.2, 195], fov: 50, near: 0.3, far: 1200 }}
               >
                 {PERF_ON && <PerfProbe />}
+                {!OPT_OFF && <StaticOptimizer />}
                 <CircadianAtmosphere />
                 <Suspense fallback={null}>
                   <SolarpunkCityScene />
