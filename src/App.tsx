@@ -1,4 +1,5 @@
 import React, { Suspense, useEffect, useMemo } from 'react';
+import { PERF_ON, PerfProbe } from './world/PerfProbe';
 import { Canvas } from '@react-three/fiber';
 import { Sky } from '@react-three/drei';
 import * as THREE from 'three';
@@ -182,6 +183,7 @@ export const App: React.FC = () => {
                 gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.94 }}
                 camera={{ position: [0, 5.2, 195], fov: 50, near: 0.3, far: 1200 }}
               >
+                {PERF_ON && <PerfProbe />}
                 <CircadianAtmosphere />
                 <Suspense fallback={null}>
                   <SolarpunkCityScene />
