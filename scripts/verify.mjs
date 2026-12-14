@@ -90,6 +90,73 @@ await page.mouse.click(1100, 450);
 await page.waitForTimeout(300);
 results.push(['architecte', await S()]);
 
+// Liberty Ride: accept, drive to the passenger, then to the destination (vehicle teleported between stops).
+await page.goto('http://localhost:4173/?fresh=1&nohelp=1&hour=10');
+await page.waitForTimeout(2000);
+await key('KeyR');
+await page.evaluate(() => window.__madinat.player.pos.set(7, 0, 175));
+await key('KeyF');
+const hop = async (stop) => {
+  await page.evaluate((stop) => {
+    const m = window.__madinat;
+    const r = m.state.rides.find((x) => x.status === 'to_pickup' || x.status === 'on_board');
+    const v = m.player.vehicles.find((x) => x.kind === 'supercar');
+    const t = stop === 'pickup' ? r.pickup : r.dropoff;
+    v.pos.set(t.x + 3, 0, t.z);
+    v.speed = 0;
+  }, stop);
+  await page.waitForTimeout(900);
+};
+await hop('pickup');
+await shot('08-liberty-ride-pickup');
+await hop('dropoff');
+results.push(['liberty ride', await page.evaluate(() => window.__madinat.state.liberty)]);
+await key('KeyF');
+
+// Forge portals: planetarium, grid (place 3 pieces), dunes.
+const enter = async (id) => {
+  await page.evaluate((id) => {
+    const a = ({ dunes: 172, planetarium: 180, grid: 188 })[id] * Math.PI / 180;
+    window.__madinat.player.pos.set(Math.cos(a) * 116.5, 0, -Math.sin(a) * 116.5);
+  }, id);
+  await page.waitForTimeout(500);
+  await key('KeyE');
+  await page.waitForTimeout(1500);
+};
+await enter('planetarium');
+await key('KeyW', 1200);
+await shot('09-portal-planetarium');
+await key('Escape');
+await enter('grid');
+await key('KeyW', 600);
+for (const [i, x] of [[0, 560], [1, 720], [2, 880]]) {
+  await key(`Digit${5 + i}`);
+  await page.mouse.click(x, 560);
+  await page.waitForTimeout(200);
+}
+await shot('10-portal-architect-grid');
+results.push(['grille', await page.evaluate(() => document.getElementById('hint').textContent)]);
+await key('Escape');
+await enter('dunes');
+await key('KeyW', 1500);
+await shot('11-portal-solar-dunes');
+await key('Escape');
+results.push(['retour cité', await S()]);
+
+// Cubefarm LIVE (if a demo office is running on 4471).
+const cf = await page.evaluate(() => new Promise((r) => { const w = new WebSocket('ws://127.0.0.1:4471/ws'); w.onopen = () => { w.close(); r(true); }; w.onerror = () => r(false); }));
+if (cf) {
+  await page.goto('http://localhost:4173/?fresh=1&nohelp=1&hour=10&cubefarm=ws://127.0.0.1:4471/ws');
+  await page.waitForTimeout(3000);
+  await page.evaluate(() => window.__madinat.player.pos.set(-98, 0, 2));
+  await page.waitForTimeout(500);
+  await key('KeyE');
+  await page.waitForTimeout(600);
+  await shot('12-cubefarm-live-forge');
+  results.push(['cubefarm', await page.evaluate(() => ({ live: window.__madinat.state.work.filter((w) => w.origin === 'cubefarm').length, agents: (window.__madinat.state.liveAgents ?? []).length }))]);
+  await key('Escape');
+} else results.push(['cubefarm', 'non lancé — scénario sauté']);
+
 // Night.
 await page.goto('http://localhost:4173/?nohelp=1&hour=22');
 await page.waitForTimeout(2500);

@@ -105,6 +105,8 @@ export interface CityState {
   /** Liberty Ride driving missions (see rides.ts). Optional so older saves still load. */
   rides?: Ride[];
   liberty?: LibertyLedger;
+  /** Best times in the Forge portal worlds (seconds). */
+  portalBest?: { dunes?: number };
 }
 
 // ---------- deterministic RNG (mulberry32) ----------

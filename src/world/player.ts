@@ -103,6 +103,8 @@ export class Player {
   mode: VehicleKind = 'foot';
   vehicles: Vehicle[] = [];
   private current: Vehicle | null = null;
+  /** Inside a portal world: walk freely within this radius instead of the city's zone rules. */
+  portalBound: number | null = null;
 
   /** Speed of the vehicle being driven (m/s), 0 on foot. */
   get speed(): number {
@@ -208,13 +210,14 @@ export class Player {
       if (dir.lengthSq() > 0) {
         dir.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), input.yaw);
         const next = { x: this.pos.x + dir.x * speed * dt, z: this.pos.z + dir.z * speed * dt };
-        if (this.mode === 'parachute' || walkable(next)) {
+        const allowed = this.portalBound !== null ? Math.hypot(next.x, next.z) < this.portalBound : walkable(next);
+        if (this.mode === 'parachute' || allowed) {
           this.pos.x = next.x;
           this.pos.z = next.z;
         }
         this.heading = Math.atan2(dir.x, dir.z);
       }
-      const gy = groundY(this.pos);
+      const gy = this.portalBound !== null ? 0 : groundY(this.pos);
       if (this.mode === 'parachute') {
         this.vy = Math.max(-6, this.vy - 4 * dt);
         this.pos.y += this.vy * dt;

@@ -106,8 +106,9 @@ export class Hud {
     const mm = String(Math.floor((h % 1) * 60)).padStart(2, '0');
     this.el('clock').textContent = `Jour ${dayOf(s)} · ${hh}:${mm}`;
     document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach((b) => b.classList.toggle('on', Number(b.dataset.speed) === s.speed));
-    const live = s.work.filter((w) => w.source === 'live').length;
-    this.el('source').innerHTML = `<span class="badge sim">SIMULÉ</span>${live ? `<span class="badge live">LIVE · ${live} GitHub</span>` : ''}`;
+    const byOrigin = new Map<string, number>();
+    for (const w of s.work) if (w.source === 'live') byOrigin.set(w.origin ?? 'github', (byOrigin.get(w.origin ?? 'github') ?? 0) + 1);
+    this.el('source').innerHTML = `<span class="badge sim">SIMULÉ</span>${[...byOrigin].map(([o, n]) => `<span class="badge live">LIVE · ${n} ${o === 'cubefarm' ? 'Cubefarm' : 'GitHub'}</span>`).join('')}`;
 
     // Energy widget.
     const e = s.energy;

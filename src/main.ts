@@ -13,6 +13,7 @@ import { Player, type Input } from './world/player';
 import { Sky } from './world/sky';
 import { Hud } from './ui/hud';
 import { MissionLayer } from './world/missions';
+import { PORTALS, buildPortalFrames, buildPortalWorlds, portalPosition, type PortalId } from './world/portals';
 import { LIBERTY_HQ, acceptRide, currentRide, rideTarget, updateRide } from './domain/rides';
 
 const SAVE_KEY = 'madinat-ultimate-v2';
@@ -49,6 +50,33 @@ const player = new Player();
 scene.add(player.group);
 const missions = new MissionLayer();
 scene.add(missions.group);
+const portalFrames = buildPortalFrames();
+scene.add(portalFrames);
+const worlds = buildPortalWorlds();
+let inPortal: PortalId | null = null;
+
+function enterPortal(id: PortalId): void {
+  inPortal = id;
+  const w = worlds[id];
+  w.scene.add(player.avatar);
+  player.portalBound = w.bound;
+  player.pos.copy(w.spawn);
+  player.heading = Math.PI;
+  input.yaw = 0;
+  document.exitPointerLock?.();
+  hud.open(null);
+  hud.toast(`${PORTALS.find((p) => p.id === id)!.label} — l'anneau doré derrière vous ramène à Madinat (ou Échap).`);
+}
+
+function leavePortal(): void {
+  if (!inPortal) return;
+  const back = portalPosition(inPortal);
+  inPortal = null;
+  player.group.add(player.avatar);
+  player.portalBound = null;
+  player.pos.set(back.x * 1.04, 0, back.z * 1.04);
+  hud.toast('Retour à Madinat.');
+}
 
 const input: Input = { keys: new Set(), yaw: 0, pitch: 0.22, zoom: 1 };
 let architect = false;
@@ -182,6 +210,14 @@ canvas.addEventListener('pointermove', (e) => {
   mouse.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
 });
 canvas.addEventListener('pointerdown', (e) => {
+  if (inPortal) {
+    const w = worlds[inPortal];
+    if (!w.click) return;
+    if (document.pointerLockElement === canvas) mouse.set(0, 0);
+    const p = groundUnderMouse();
+    if (p) w.click(p, e.button === 2);
+    return;
+  }
   if (!architect || e.button !== 0) return;
   const p = groundUnderMouse();
   if (!p) return;
@@ -210,6 +246,8 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     hud.open('deck');
   }
+  if (inPortal && ['Digit5', 'Digit6', 'Digit7', 'Digit8'].includes(e.code)) worlds[inPortal].select?.(Number(e.code.slice(5)) - 5);
+  if (e.code === 'Escape' && inPortal) leavePortal();
   if (e.code === 'Escape') {
     hud.open(null);
     setArchitect(false);
@@ -243,7 +281,11 @@ window.addEventListener('resize', () => {
 // ---------- interactions ----------
 type Spot = { label: string; run: () => void };
 function nearbySpot(): Spot | null {
-  if (player.mode !== 'foot') return null;
+  if (player.mode !== 'foot' || inPortal) return null;
+  for (const pt of PORTALS) {
+    const q = portalPosition(pt.id);
+    if (Math.hypot(player.pos.x - q.x, player.pos.z - q.z) < 4.5) return { label: `E — Entrer : ${pt.label}`, run: () => enterPortal(pt.id) };
+  }
   const p = player.pos;
   if (Math.hypot(p.x - LANDMARKS.gong.x, p.z - LANDMARKS.gong.z) < 5 || Math.hypot(p.x - LANDMARKS.ceoStation.x, p.z - LANDMARKS.ceoStation.z) < 4)
     return { label: "E — Gong d'Or : Pont de commandement", run: () => hud.open('deck') };
@@ -336,7 +378,18 @@ function loop(): void {
     saveTimer = 0;
     store.set(SAVE_KEY, serialize({ ...state, work: state.work.filter((w) => w.source === 'sim'), liveAgents: [] }));
   }
-  renderer.render(scene, camera);
+  if (inPortal) {
+    const w = worlds[inPortal];
+    const msg = w.update(dt, time, player.pos, state);
+    if (msg) hud.toast(msg);
+    hud.hint(w.status());
+    if (Math.hypot(player.pos.x, player.pos.z - 9) < 2.2) leavePortal();
+  }
+  portalFrames.children.forEach((f, i) => {
+    const veil = f.getObjectByName('veil') as THREE.Mesh;
+    (veil.material as THREE.MeshBasicMaterial).opacity = 0.45 + 0.15 * Math.sin(time * 2 + i);
+  });
+  renderer.render(inPortal ? worlds[inPortal].scene : scene, camera);
   requestAnimationFrame(loop);
 }
 hud.open(params.has('nohelp') ? null : 'help');
