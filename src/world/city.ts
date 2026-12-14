@@ -231,7 +231,7 @@ export function buildCity(): CityHandles {
   const windows: THREE.Matrix4[] = [];
   for (let i = 0; i < 48; i++) {
     const a = i * 7.5 + 3.75;
-    if (Math.abs(a - 90) < 6 || Math.abs(a - 270) < 6) continue;
+    if (Math.min(a % 45, 45 - (a % 45)) < 5) continue; // eight avenues through the crown
     const p = polar(a, (RINGS.crown.inner + RINGS.crown.outer) / 2);
     const h = 5 + ((i * 7) % 4);
     tmp.position.set(p.x, h / 2, p.z);
@@ -297,7 +297,7 @@ export function buildCity(): CityHandles {
   const villas: THREE.Matrix4[] = [];
   for (let i = 0; i < 28; i++) {
     const a = i * (360 / 28) + 6;
-    if (Math.abs(a - 270) < 10 || Math.abs(a - 90) < 8 || Math.abs(a - 45) < 9) continue;
+    if (Math.abs(a - 270) < 10 || Math.abs(a - 90) < 8 || Math.abs(a - 45) < 9 || Math.abs(a - 300) < 10) continue; // gates, souk, Liberty Ride HQ
     const p = polar(a, RINGS.villas.r);
     villas.push(at(p.x, 2.5, p.z, (a * Math.PI) / 180));
   }
@@ -321,6 +321,7 @@ export function buildCity(): CityHandles {
     const r = 205 + ((k * 53) % 70);
     const p = polar(a, r);
     if (Math.abs(p.x) < 8 && p.z > 0) continue;
+    if (Math.hypot(p.x - 102, p.z - 177) < 20) continue; // Liberty Ride HQ plot
     addTree(p.x, p.z, 0.7 + ((k * 31) % 5) / 10);
   }
   root.add(instanced(new THREE.CylinderGeometry(0.18, 0.28, 3, 6), MATERIALS.oak, trunks));

@@ -4,6 +4,7 @@
 import { RINGS, polar } from '../domain/layout';
 import { PAVILIONS, PAVILION_BY_ID, RECIPES, type PavilionId, type WorkKind } from '../domain/ontology';
 import { OFFERS, TIERS } from '../domain/bd01Catalogue';
+import { currentRide, rideTarget } from '../domain/rides';
 import { burnoutRisk, dayOf, hourOf, type CityState, type WorkItem, type WorkStatus } from '../domain/sim';
 
 export const esc = (v: unknown) =>
@@ -96,6 +97,9 @@ export class Hud {
     this.el('panel').dataset.sig = '';
   }
 
+  /** The waypoint currently guided on screen (beam, radar, distance), chosen by main. */
+  waypoint: { x: number; z: number; label: string } | null = null;
+
   update(s: CityState, player: { x: number; z: number; heading: number; mode: string }, frame: number): void {
     const h = hourOf(s);
     const hh = String(Math.floor(h)).padStart(2, '0');
@@ -120,10 +124,25 @@ export class Hud {
         ? ap.map((a) => `<div class="mission ${a.irreversible ? 'irr' : ''}">${a.irreversible ? '⚠ ' : ''}${esc(a.title)}</div>`).join('') +
           (s.approvals.length > 4 ? `<div class="more">+ ${s.approvals.length - 4} autres</div>` : '') +
           `<small>Rendez-vous au Gong d'Or (dôme) ou ouvrez le Pont [Tab].</small>`
-        : '<div class="mission ok">Aucune décision en attente. Explorez, construisez.</div>');
+        : '<div class="mission ok">Aucune décision en attente. Explorez, construisez.</div>') +
+      this.rideHtml(s, player);
 
     if (frame % 3 === 0) this.drawRadar(s, player);
     if (this.panel) this.renderPanel(s);
+  }
+
+  private rideHtml(s: CityState, p: { x: number; z: number; mode: string }): string {
+    const r = currentRide(s);
+    const lib = s.liberty;
+    const ledger = lib ? `<small>Liberty Ride : ${lib.done} à l'heure · ${lib.late} en retard · ${lib.faresSim.toFixed(2)} $ <span class="badge sim">SIM</span></small>` : '';
+    if (!r) return ledger ? `<div class="ride">${ledger}</div>` : '';
+    const t = rideTarget(r);
+    const d = Math.round(Math.hypot(t.at.x - p.x, t.at.z - p.z));
+    const left = Math.round(r.deadline - s.minutes);
+    const head = r.status === 'offered'
+      ? `<b>Course proposée</b> · ${esc(r.passenger)} : ${esc(r.pickupLabel)} → ${esc(r.dropoffLabel)} · ${r.fareSim.toFixed(2)} $ SIM <div><kbd>R</kbd> accepter</div>`
+      : `<b>${r.status === 'on_board' ? 'Déposer' : 'Aller chercher'}</b> ${esc(r.passenger)} — ${esc(t.label)} · <b>${d} m</b> · ${left >= 0 ? `${left} min restantes` : `retard ${-left} min`}${p.mode !== 'supercar' ? '<div class="warn">Prenez la supercar (F) près de la Porte Sud.</div>' : ''}`;
+    return `<div class="ride">${head}${ledger}</div>`;
   }
 
   private drawRadar(s: CityState, p: { x: number; z: number; heading: number }): void {
@@ -170,6 +189,19 @@ export class Hud {
       const q = polar(e.angleDeg, e.r);
       c.fillStyle = e.status === 'operational' ? '#e8dfc8' : '#7fe3d6';
       c.fillRect(q.x * k - 3, q.z * k - 3, 6, 6);
+    }
+    if (this.waypoint) {
+      c.strokeStyle = '#7fe3d6';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(this.waypoint.x * k, this.waypoint.z * k, 5, 0, Math.PI * 2);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(p.x * k, p.z * k);
+      c.lineTo(this.waypoint.x * k, this.waypoint.z * k);
+      c.setLineDash([3, 4]);
+      c.stroke();
+      c.setLineDash([]);
     }
     if (s.approvals.length) {
       c.fillStyle = '#ffd36a';
@@ -287,5 +319,5 @@ const HELP = `<h2>Commandes</h2><table class="help">
 <tr><td>Maj</td><td>Courir / turbo</td></tr><tr><td>Espace</td><td>Sauter · monter (eVTOL)</td></tr>
 <tr><td>C</td><td>Descendre (eVTOL)</td></tr><tr><td>F</td><td>Monter/descendre d'un véhicule, du tram · sauter en parachute (eVTOL > 30 m)</td></tr>
 <tr><td>E</td><td>Interagir : pupitre de pavillon, Gong d'Or, Souk</td></tr><tr><td>Tab</td><td>Pont de commandement</td></tr>
-<tr><td>B</td><td>Mode Architecte</td></tr><tr><td>J</td><td>Journal R10</td></tr><tr><td>P</td><td>Téléphone (source LIVE)</td></tr>
+<tr><td>R</td><td>Accepter une course Liberty Ride (puis supercar : arrêtez-vous près du passager, puis de sa destination)</td></tr><tr><td>B</td><td>Mode Architecte</td></tr><tr><td>J</td><td>Journal R10</td></tr><tr><td>P</td><td>Téléphone (source LIVE)</td></tr>
 <tr><td>1 / 2 / 3 / 4</td><td>Vitesse ×1 / ×10 / ×60 / pause</td></tr><tr><td>H</td><td>Cette aide</td></tr><tr><td>Échap</td><td>Fermer</td></tr></table>`;

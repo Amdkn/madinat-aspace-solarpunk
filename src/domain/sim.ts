@@ -10,6 +10,7 @@
 
 import { PAVILIONS, PAVILION_BY_ID, RECIPES, type PavilionId, type WorkKind } from './ontology';
 import { OFFERS } from './bd01Catalogue';
+import { stepRides, type LibertyLedger, type Ride } from './rides';
 
 export type Source = 'sim' | 'live';
 
@@ -101,6 +102,9 @@ export interface CityState {
   counter: number;
   /** Agents read from live orchestrators; never persisted. */
   liveAgents?: LiveAgent[];
+  /** Liberty Ride driving missions (see rides.ts). Optional so older saves still load. */
+  rides?: Ride[];
+  liberty?: LibertyLedger;
 }
 
 // ---------- deterministic RNG (mulberry32) ----------
@@ -500,6 +504,7 @@ function step1(s: CityState, dtMin: number): void {
   stepWork(s, dtMin, power);
   stepPackages(s, dtMin);
   stepConstruction(s, dtMin, power);
+  stepRides(s);
   // Keep the board readable: forget merged sim items after two game days.
   s.work = s.work.filter((w) => !(w.source === 'sim' && w.status === 'merged' && s.minutes - (w.doneAt ?? 0) > 2 * MINUTES_PER_DAY));
 }

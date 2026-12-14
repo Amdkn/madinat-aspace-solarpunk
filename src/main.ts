@@ -12,6 +12,8 @@ import { Actors } from './world/actors';
 import { Player, type Input } from './world/player';
 import { Sky } from './world/sky';
 import { Hud } from './ui/hud';
+import { MissionLayer } from './world/missions';
+import { LIBERTY_HQ, acceptRide, currentRide, rideTarget, updateRide } from './domain/rides';
 
 const SAVE_KEY = 'madinat-ultimate-v2';
 const params = new URLSearchParams(location.search);
@@ -45,6 +47,8 @@ const actors = new Actors(city.desks, city.lamps, state.agents.length);
 scene.add(actors.group);
 const player = new Player();
 scene.add(player.group);
+const missions = new MissionLayer();
+scene.add(missions.group);
 
 const input: Input = { keys: new Set(), yaw: 0, pitch: 0.22, zoom: 1 };
 let architect = false;
@@ -195,7 +199,7 @@ function plotAllowed(p: THREE.Vector3): boolean {
   const clearOfOthers = state.enclaves.every((e) => {
     const a = (e.angleDeg * Math.PI) / 180;
     return Math.hypot(Math.cos(a) * e.r - p.x, -Math.sin(a) * e.r - p.z) > 16;
-  });
+  }) && Math.hypot(LIBERTY_HQ.x - p.x, LIBERTY_HQ.z - p.z) > 22;
   return (z === 'periphery' || (r > RINGS.villas.r - 10 && r < RINGS.city.r + 60)) && clearOfGates && clearOfOthers;
 }
 
@@ -223,6 +227,10 @@ window.addEventListener('keydown', (e) => {
     if (msg) hud.toast(msg);
   }
   if (e.code === 'KeyE') interact();
+  if (e.code === 'KeyR') {
+    const r = acceptRide(state);
+    hud.toast(r ? `Course acceptée : ${r.passenger} attend — ${r.pickupLabel}. Prenez la supercar.` : 'Aucune course proposée pour le moment.');
+  }
 });
 window.addEventListener('keyup', (e) => input.keys.delete(e.code));
 window.addEventListener('blur', () => input.keys.clear());
@@ -309,6 +317,14 @@ function loop(): void {
       (ghost.material as THREE.MeshBasicMaterial).color.set(plotAllowed(p) ? '#7fe3d6' : '#ef4444');
     }
   }
+  // Missions: an active ride first, then pending decisions at the Golden Gong.
+  const rideMsg = updateRide(state, player.pos, player.mode === 'supercar', player.speed);
+  if (rideMsg) hud.toast(rideMsg);
+  const ride = currentRide(state);
+  const wp = ride && ride.status !== 'offered' ? rideTarget(ride) : state.approvals.length ? { at: LANDMARKS.gong, label: "Gong d'Or" } : null;
+  hud.waypoint = wp ? { x: wp.at.x, z: wp.at.z, label: wp.label } : null;
+  missions.update(state, hud.waypoint, time);
+
   const spot = nearbySpot();
   const veh = player.mode === 'foot' ? player.nearestVehicle() : null;
   const nearTram = player.mode === 'foot' && actors.tram.position.distanceTo(player.pos) < 9;

@@ -71,3 +71,6 @@ body.architect #app canvas { cursor: crosshair; }
 .agent.live { border-left: 3px solid #34d399; }
 .act.waiting { color: #fca5a5; }
 code { background: rgba(255,255,255,.08); padding: 0 4px; border-radius: 3px; }
+.ride { margin-top: 8px; padding: 7px; border-radius: 6px; background: rgba(201, 163, 78, 0.12); border-left: 3px solid var(--gold); }
+.ride .warn { color: #fcd34d; margin-top: 3px; }
+kbd { border: 1px solid #c9a34e; border-radius: 3px; padding: 0 5px; font-size: 11px; }

@@ -103,6 +103,11 @@ export class Player {
   mode: VehicleKind = 'foot';
   vehicles: Vehicle[] = [];
   private current: Vehicle | null = null;
+
+  /** Speed of the vehicle being driven (m/s), 0 on foot. */
+  get speed(): number {
+    return this.current?.speed ?? 0;
+  }
   readonly group = new THREE.Group();
 
   constructor() {

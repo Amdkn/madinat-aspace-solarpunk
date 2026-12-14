@@ -74,10 +74,21 @@ export function zoneAt(p: Vec2): Zone {
   return 'outside';
 }
 
-/** Can a pedestrian stand here? Water is only crossable on the four cardinal bridges. */
+/** Half-width (degrees) of the eight avenues that cut the outer crown (the two gates + six passages). */
+export const CROWN_AVENUE_HALF_DEG = 6;
+
+/** The crown is a ring of buildings: it can only be crossed along the avenues at multiples of 45°. */
+export function crownPassable(p: Vec2): boolean {
+  const a = angleOf(p) % 45;
+  return Math.min(a, 45 - a) <= CROWN_AVENUE_HALF_DEG;
+}
+
+/** Can a pedestrian stand here? Water only on the four bridges; the crown only along its avenues. */
 export function walkable(p: Vec2): boolean {
   const z = zoneAt(p);
-  return z !== 'lagoon' && radiusOf(p) < RINGS.city.r + 40;
+  if (z === 'lagoon') return false;
+  if (z === 'crown' && !crownPassable(p)) return false;
+  return radiusOf(p) < RINGS.city.r + 40;
 }
 
 /** Can the hydrofoil glider be here? Only on lagoon water, between the docks. */
