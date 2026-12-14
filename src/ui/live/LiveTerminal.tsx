@@ -9,9 +9,10 @@ import { termPath } from '../../orchestrator/commands';
 
 type TermMsg = { t: 'snapshot'; data: string; cols: number; rows: number; live: boolean } | { t: 'data'; data: string } | { t: 'size'; cols: number; rows: number } | { t: 'live'; live: boolean };
 
-export const LiveTerminal: React.FC<{ agentId: string; height?: number; readOnly?: boolean }> = ({ agentId, height = 340, readOnly = false }) => {
+export const LiveTerminal: React.FC<{ agentId: string; height?: number; readOnly?: boolean; onState?: (s: 'connecting' | 'live' | 'idle' | 'closed') => void }> = ({ agentId, height = 340, readOnly = false, onState }) => {
   const host = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<'connecting' | 'live' | 'idle' | 'closed'>('connecting');
+  useEffect(() => { onState?.(state); }, [state, onState]);
 
   useEffect(() => {
     if (!host.current) return;

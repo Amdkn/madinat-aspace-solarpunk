@@ -63,6 +63,9 @@ export const DepartmentCommandDeck: React.FC<DepartmentCommandDeckProps> = ({ de
   const [msg, setMsg] = useState('');
   const [sending, setSending] = useState(false);
   const current = agents.find((a) => a.id === selected) ?? agents.find((a) => a.status === 'working') ?? agents[0];
+  // The gateway's PTY relay may be down while the orchestrator is live: then the terminal falls back to the log stream.
+  const [ptyState, setPtyState] = useState<'connecting' | 'live' | 'idle' | 'closed'>('connecting');
+  useEffect(() => setPtyState('connecting'), [current?.id]);
   const cols = floor ? boardColumns(floor, agents) : null;
   useEffect(() => {
     if (live) watchFloor(floorNo);
@@ -132,7 +135,14 @@ export const DepartmentCommandDeck: React.FC<DepartmentCommandDeckProps> = ({ de
                   <h4 style={h4}>
                     Terminal de {current.name} <span style={{ color: '#8d8da8', fontWeight: 400 }}>· {current.cli || 'claude'}{current.model ? ` · ${current.model}` : ''} · ${current.costUsd.toFixed(2)}</span>
                   </h4>
-                  {current.terminal ? <LiveTerminal key={current.id} agentId={current.id} height={420} /> : <TerminalLines agentId={current.id} />}
+                  {current.terminal && ptyState !== 'closed' ? (
+                  <LiveTerminal key={current.id} agentId={current.id} height={420} onState={setPtyState} />
+                ) : (
+                  <>
+                    {current.terminal && <div style={{ fontSize: 11, color: '#ffb86b', marginBottom: 6 }}>Relais PTY injoignable (npm run gateway) — flux du journal à la place.</div>}
+                    <TerminalLines agentId={current.id} />
+                  </>
+                )}
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -179,9 +189,22 @@ export const DepartmentCommandDeck: React.FC<DepartmentCommandDeckProps> = ({ de
 /** When the orchestrator does not stream a PTY for this agent: its terminal lines, Cubefarm's colours. */
 const TerminalLines: React.FC<{ agentId: string }> = ({ agentId }) => {
   const lines = useAgentLogs((s) => s.logs[agentId]) ?? [];
+  const box = React.useRef<HTMLDivElement>(null);
+  const stick = React.useRef(true); // follow the newest line unless the reader scrolled up, as a terminal does
+  useEffect(() => {
+    const el = box.current;
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
+  }, [lines.length, lines[lines.length - 1]?.id]);
   const color: Record<string, string> = { tool: '#8be9fd', result: '#8d8da8', system: '#bd93f9', error: '#ff6b6b', manager: '#ffb86c', done: '#50fa7b', thinking: '#f1fa8c' };
   return (
-    <div style={{ flex: 1, background: '#1b1b29', fontFamily: mono, fontSize: 12, overflow: 'auto', padding: 8, borderRadius: 6 }}>
+    <div
+      ref={box}
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+      }}
+      style={{ flex: 1, background: '#1b1b29', fontFamily: mono, fontSize: 12, overflow: 'auto', padding: 8, borderRadius: 6 }}
+    >
       {lines.slice(-200).map((l) => (
         <div key={l.id} style={{ color: color[l.kind] ?? '#e8e8f2', whiteSpace: 'pre-wrap' }}>
           {l.text}
