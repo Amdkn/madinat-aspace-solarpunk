@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:engine
+      - run: npm run build
+
+  cubefarm-contract:
+    # The orchestrator adapter against a real `cubefarm --demo` (fails if Cubefarm's websocket drifts).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Start a demo office
+        run: |
+          SWARM_HOME="$RUNNER_TEMP/cf" nohup npx -y cubefarm@0.3.20 --demo --floors 8 --agents 4 --port 4471 --no-open > "$RUNNER_TEMP/cf.log" 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:4471/ >/dev/null && break; sleep 2; done
+      - run: npm run contract:cubefarm
+        env:
+          CUBEFARM_WS: ws://127.0.0.1:4471/ws
