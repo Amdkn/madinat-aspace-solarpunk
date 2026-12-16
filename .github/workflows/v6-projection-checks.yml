@@ -1,0 +1,17 @@
+name: Madinat V6 projection checks
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  projection:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify projection privacy and fail-closed behavior
+        run: node --test gateway/v6Workgraph.test.mjs
+      - name: Build frontend
+        run: npm ci --no-audit --no-fund && npm run build
