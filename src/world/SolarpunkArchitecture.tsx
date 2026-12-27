@@ -39,6 +39,7 @@ useGLTF.preload('/models/solar_ring_arc.glb');
 useGLTF.preload('/models/gate_and_bridge.glb');
 useGLTF.preload('/models/villa_and_souk.glb');
 useGLTF.preload('/models/vehicles_and_flora.glb');
+useGLTF.preload('/models/solar_tram.glb');
 
 // 1. TACTICAL HOLOGRAM OF USER'S .GLB (Instanced 3D Crystal Matrix in S0 Observatory)
 const GlbTacticalHologram: React.FC = () => {
@@ -819,6 +820,16 @@ const OuterCrownBoulevardAndVillas: React.FC = () => {
 
   const trafficCarRefs = useRef<(THREE.Group | null)[]>([]);
   const tramRef = useRef<THREE.Group>(null);
+  // Maglev tram (scripts/blender/build_tram.py), in place of the old marble box and its PV slab.
+  const { scene: tramScene } = useGLTF('/models/solar_tram.glb');
+  const tramBody = useMemo(() => {
+    const proto = tramScene.getObjectByName('SolarTram');
+    const o = proto ? applySolarpunkMaterials(proto.clone(true)) : new THREE.Group();
+    o.traverse((c) => {
+      if ((c as THREE.Mesh).isMesh) c.castShadow = true;
+    });
+    return o;
+  }, [tramScene]);
   const rogueGroupRef = useRef<THREE.Group>(null);
 
   useEffect(() => {
@@ -1007,12 +1018,7 @@ const OuterCrownBoulevardAndVillas: React.FC = () => {
       {/* Elevated Solar Magnetic Tramway */}
       <group ref={tramRef}>
         <group position={[WORLD_LAYOUT.BOULEVARD.tramR, 1.3, 0]}>
-          <mesh castShadow material={SHARED_MATERIALS.royalMarble}>
-            <boxGeometry args={[2.6, 2.0, 12.0]} />
-          </mesh>
-          <mesh position={[0, 1.08, 0]} material={SHARED_MATERIALS.solarPanelPv}>
-            <boxGeometry args={[2.7, 0.14, 12.1]} />
-          </mesh>
+          <primitive object={tramBody} />
           <PillBillboardTag
             position={[0, 2.25, 0]}
             title="TRAMWAY SOLAIRE"
