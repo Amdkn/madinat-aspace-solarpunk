@@ -54,7 +54,7 @@ const send = (m: unknown) => {
 export function startPresence(name: string, zone: () => string) {
   // Read-only probe for tests and support: signaling and connection state of each voice peer.
   (window as unknown as { __madinatVoice: () => unknown }).__madinatVoice = () =>
-    ({ peers: Object.fromEntries(Object.entries(peers).map(([id, p]) => [id, { sig: p.pc.signalingState, conn: p.pc.connectionState }])), errors: voiceErrors.slice(-5) });
+    ({ peers: Object.fromEntries(Object.entries(peers).map(([id, p]) => [id, { sig: p.pc.signalingState, conn: p.pc.connectionState }])), errors: voiceErrors.slice(-5), log: voiceLog.slice() });
   zoneOf = zone;
   if (ws) return;
   const open = () => {
@@ -153,11 +153,19 @@ export async function clearBoard() {
 // ---------- voice: WebRTC mesh, signaled through the gateway ----------
 type SignalData = { sdp?: RTCSessionDescriptionInit; ice?: RTCIceCandidateInit; ring?: boolean; bye?: boolean };
 const voiceErrors: string[] = [];
+/** Last signaling steps, for the read-only probe (support and tests). */
+const voiceLog: string[] = [];
+const vlog = (m: string) => {
+  voiceLog.push(`${Math.round(performance.now())} ${m}`);
+  if (voiceLog.length > 60) voiceLog.shift();
+};
 interface Peer {
   pc: RTCPeerConnection;
   audio: HTMLAudioElement;
 }
 const peers: Record<string, Peer> = {};
+/** Peers we are calling right now: a ring during a call must not close the connection being set up. */
+const calling = new Set<string>();
 let mic: MediaStream | null = null;
 
 function peer(id: string): Peer {
@@ -176,6 +184,7 @@ function peer(id: string): Peer {
 }
 
 function dropPeer(id: string) {
+  calling.delete(id);
   const p = peers[id];
   if (!p) return;
   p.pc.close();
@@ -191,14 +200,27 @@ async function callIfOfferer(id: string, ring = false) {
   if (!you) return;
   // Not the offerer: ring, so the offerer (who may have turned voice on first) calls afresh.
   if (you > id) return void (ring && send({ t: 'signal', to: id, data: { ring: true } }));
+  // A call still being set up will reach the other side, which has voice on now: no second call.
+  if (calling.has(id)) return void vlog(`call to ${id} already in progress`);
   if (peers[id]) dropPeer(id);
+  calling.add(id);
   const { pc } = peer(id);
-  const offer = await pc.createOffer();
-  await pc.setLocalDescription(offer);
-  send({ t: 'signal', to: id, data: { sdp: pc.localDescription!.toJSON() } });
+  // A closed connection leaves its pending promises unsettled: stop as soon as this one is superseded.
+  const current = () => peers[id]?.pc === pc;
+  try {
+    const offer = await pc.createOffer();
+    if (!current()) return;
+    await pc.setLocalDescription(offer);
+    if (!current()) return;
+    send({ t: 'signal', to: id, data: { sdp: pc.localDescription!.toJSON() } });
+    vlog(`offer sent to ${id}`);
+  } finally {
+    if (current()) calling.delete(id);
+  }
 }
 
 async function onSignal(from: string, data: SignalData) {
+  vlog(`recv ${data.sdp ? data.sdp.type : data.ice ? 'ice' : data.ring ? 'ring' : data.bye ? 'bye' : '?'} from ${from} voiceOn=${usePresence.getState().voiceOn}`);
   if (!usePresence.getState().voiceOn) return;
   if (data.bye) return dropPeer(from);
   if (data.ring) return callIfOfferer(from);
@@ -208,10 +230,17 @@ async function onSignal(from: string, data: SignalData) {
   const { pc } = peer(from);
   if (data.sdp) {
     await pc.setRemoteDescription(data.sdp);
+    vlog(`setRemote ${data.sdp.type} ok state=${pc.signalingState}`);
     if (data.sdp.type === 'offer') {
+      if (peers[from]?.pc !== pc) return;
       const answer = await pc.createAnswer();
+      vlog('createAnswer ok');
+      if (peers[from]?.pc !== pc) return;
       await pc.setLocalDescription(answer);
+      if (peers[from]?.pc !== pc) return;
+      vlog('setLocal answer ok');
       send({ t: 'signal', to: from, data: { sdp: pc.localDescription!.toJSON() } });
+      vlog('answer sent');
     }
   } else if (data.ice) {
     await pc.addIceCandidate(data.ice).catch(() => {});
@@ -227,7 +256,9 @@ export async function setVoice(on: boolean): Promise<string | null> {
     }
     usePresence.setState({ voiceOn: true });
     const { visitors, you } = usePresence.getState();
-    for (const id of Object.keys(visitors)) if (id !== you) await callIfOfferer(id, true);
+    // Not awaited: the button must answer at once, whatever the handshake does.
+    for (const id of Object.keys(visitors))
+      if (id !== you) callIfOfferer(id, true).catch((e) => voiceErrors.push(String(e)));
   } else {
     usePresence.setState({ voiceOn: false });
     for (const id of Object.keys(peers)) {

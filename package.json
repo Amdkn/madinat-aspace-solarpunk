@@ -12,6 +12,7 @@
     "contract:cubefarm": "node --experimental-strip-types --no-warnings scripts/contract-cubefarm.mjs",
     "contract:agent-office": "node --experimental-strip-types --no-warnings scripts/contract-agent-office.mjs",
     "test:engine": "vitest run",
+    "e2e:voice": "node scripts/e2e-voice.mjs",
     "export:character": "vite-node scripts/character/export-character.mjs",
     "perf": "node scripts/perf.mjs"
   },
