@@ -48,7 +48,8 @@ export const PresenceChip: React.FC = () => {
         👥 {n}
         {voiceOn ? " · 🎙" : ""}
       </button>
-      {open && <PresencePanel onClose={() => setOpen(false)} />}
+      {/* Portal: the HUD bar clips its children (overflow + backdrop filter), a fixed panel inside it was invisible. */}
+      {open && createPortal(<PresencePanel onClose={() => setOpen(false)} />, document.body)}
     </>
   );
 };
