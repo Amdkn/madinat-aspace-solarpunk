@@ -2,7 +2,7 @@
 
 One node `SolarLantern`, origin at the foot, Blender +Z up (glTF +Y), about 4.6 m tall. Materials are named for the
 game library (src/world/ShadersAndMaterials.ts): RoyalMarble plinth, DarkMetal fluted column, AbbassidGold rings and
-dome, ArchGlass panes, HeadlightGlow lit core, SolarPV leaves.
+dome, HeadlightGlow lit frosted panes (opaque, so the game's StaticOptimizer can merge every lantern), SolarPV leaves.
 
 Run: blender -b -P scripts/blender/build_lantern.py -- out.glb   (or `python build_lantern.py out.glb` with bpy)
 """
@@ -16,8 +16,8 @@ from mathutils import Matrix, Vector  # noqa: E402
 sys.path.insert(0, __file__.rsplit('/', 1)[0])
 import lib  # noqa: E402
 
-MATS = ['RoyalMarble', 'DarkMetal', 'AbbassidGold', 'ArchGlass', 'HeadlightGlow', 'SolarPV']
-MARBLE, METAL, GOLD, GLASS, GLOW, PV = range(6)
+MATS = ['RoyalMarble', 'DarkMetal', 'AbbassidGold', 'HeadlightGlow', 'SolarPV']
+MARBLE, METAL, GOLD, GLOW, PV = range(5)
 
 
 def ring(r, z, n, phase=0.0):
@@ -46,8 +46,7 @@ def build():
     # Hexagonal lantern: gold frame, glass panes, lit core.
     z0, z1 = 3.46, 4.12
     lathe(bm, [(0.10, z0), (0.30, z0 + 0.06), (0.30, z0 + 0.10), (0.10, z0 + 0.10)], 6, GOLD)  # floor tray
-    lathe(bm, [(0.27, z0 + 0.10), (0.30, z0 + 0.42), (0.24, z1)], 6, GLASS)  # panes (bulging hexagon)
-    lathe(bm, [(0.001, z0 + 0.12), (0.12, z0 + 0.22), (0.12, z0 + 0.46), (0.001, z0 + 0.56)], 12, GLOW)  # core
+    lathe(bm, [(0.27, z0 + 0.10), (0.30, z0 + 0.42), (0.24, z1)], 6, GLOW)  # lit frosted panes (bulging hexagon)
     for i in range(6):  # vertical gold mullions on the hexagon's edges
         a = 2 * math.pi * i / 6
         verts = lib.box(bm, (0.0, 0.0, 0.0), (0.03, 0.03, z1 - z0 - 0.08), mat_index=GOLD)

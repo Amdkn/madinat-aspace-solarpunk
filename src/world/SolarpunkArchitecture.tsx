@@ -961,7 +961,7 @@ const OuterCrownBoulevardAndVillas: React.FC = () => {
         <meshStandardMaterial color="#10a398" roughness={0.1} metalness={0.3} />
       </mesh>
 
-      {/* Solar lanterns on the median (Blender model, scripts/blender/build_lantern.py) */}
+      {/* Solar lanterns on the median and the bridge parapets (Blender model, scripts/blender/build_lantern.py) */}
       <BoulevardLanterns />
 
       {/* Autonomous Two-Way Forward-Facing Sculpted Supercar Traffic on Ring 3 */}

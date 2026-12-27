@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveExteriorCollisions } from '../../src/world/CollisionEngine';
-import { LANTERN_ANGLES, LANTERN_RING_R, lanternAngles } from '../../src/world/lanternLayout';
+import { BRIDGE_LANTERN_SPOTS, LANTERN_ANGLES, LANTERN_RING_R, lanternAngles } from '../../src/world/lanternLayout';
 
 describe('boulevard lanterns', () => {
   it('leaves the four avenue crossings free', () => {
@@ -11,6 +11,16 @@ describe('boulevard lanterns', () => {
       expect(deg).toBeLessThan(83);
     }
     expect(lanternAngles(8, 0).length).toBe(8);
+  });
+
+  it('puts five pairs on each bridge parapet, where the old lamps stood', () => {
+    expect(BRIDGE_LANTERN_SPOTS.length).toBe(10);
+    for (const [x, y, z] of BRIDGE_LANTERN_SPOTS) {
+      expect(Math.abs(x)).toBeCloseTo(4.9);
+      expect(y).toBeCloseTo(1.49);
+      expect(z).toBeGreaterThan(41.2); // over the lagoon, not on the dome terrace
+      expect(z).toBeLessThan(76.8);
+    }
   });
 
   it('stops a walker at a lantern plinth', () => {

@@ -5,7 +5,7 @@ contract the game relies on (src/world/SolarpunkArchitecture.tsx traffic, src/wo
   - node `Supercar` (body) and nodes `Wheel_FL`, `Wheel_FR`, `Wheel_RL`, `Wheel_RR`, each wheel's origin at its axle;
   - Blender axes: nose towards -Y, up +Z (glTF: nose +Z, up +Y); footprint x ±0.96, y ±2.26, z 0..1.2;
   - materials named for the game library: CarPaint (recoloured per car), ArchGlass, SolarPV, DarkMetal,
-    HeadlightGlow, TaillightGlow, AbbassidGold, TireRubber.
+    HeadlightGlow, TaillightGlow on the body (the same six as before); AbbassidGold, TireRubber on the wheels.
 
 Run: blender -b -P scripts/blender/build_supercar.py -- out.glb   (or `python build_supercar.py out.glb` with bpy)
 """
@@ -47,7 +47,7 @@ def build_body():
         shrink = 1.0 if end > 0.12 else 0.82 + 1.5 * end  # round the nose and the tail
         sections.append(lib.superellipse(0, (Z_BOTTOM + top) / 2, hw * shrink, (top - Z_BOTTOM) / 2 * shrink, n=28, p=3.2, y=y))
     lib.loft(bm, sections, mat_index=0)
-    body = lib.mesh_object('Supercar', bm, ['CarPaint', 'ArchGlass', 'SolarPV', 'DarkMetal', 'HeadlightGlow', 'TaillightGlow', 'AbbassidGold'])
+    body = lib.mesh_object('Supercar', bm, ['CarPaint', 'ArchGlass', 'SolarPV', 'DarkMetal', 'HeadlightGlow', 'TaillightGlow'])
     sub = body.modifiers.new('sub', 'SUBSURF')
     sub.levels = sub.render_levels = 1
     # Wheel arches: cut the body with one cylinder per wheel, a little larger than the tyre.
@@ -95,11 +95,12 @@ def build_body():
     for a, b in zip(rv, rv[1:]):
         for j in range(4):
             bm.faces.new((a[j], b[j], b[j + 1], a[j + 1])).material_index = 2
-    # Light blades front and rear, a gold waistline and dark side skirts.
+    # Light blades front and rear, a dark chrome waistline and side skirts. The body keeps the old model's six
+    # materials: every extra one is a draw call per moving car (traffic is never merged).
     lib.box(bm, (0, -2.25, 0.36), (0.95, 0.07, 0.05), mat_index=4)
     lib.box(bm, (0, 2.255, 0.58), (1.15, 0.07, 0.05), mat_index=5)
     for s in (-1, 1):
-        lib.box(bm, (s * 0.925, 0.0, 0.62), (0.03, 3.2, 0.025), mat_index=6)
+        lib.box(bm, (s * 0.925, 0.0, 0.62), (0.03, 3.2, 0.025), mat_index=3)  # dark chrome waistline
         lib.box(bm, (s * 0.86, -0.02, 0.27), (0.12, 1.75, 0.08), mat_index=3)
     lib.box(bm, (0, 2.05, 0.30), (1.40, 0.35, 0.10), mat_index=3)  # rear diffuser
     bm.to_mesh(body.data)

@@ -17,3 +17,14 @@ export function lanternAngles(count = 48, clearDeg = 7): number[] {
 }
 
 export const LANTERN_ANGLES = lanternAngles();
+
+/**
+ * Lanterns on each cardinal bridge's parapets, in the bridge model's own frame (glTF: x across, y up, z along the
+ * bridge). They stand where gate_and_bridge.glb had its stick-and-box lamps (removed by
+ * scripts/blender/strip_materials.py), at a smaller scale so they fit the parapet.
+ */
+export const BRIDGE_LANTERN_SCALE = 0.62;
+export const BRIDGE_LANTERN_SPOTS: [number, number, number][] = [44, 52, 60, 68, 74].flatMap((z) => [
+  [-4.9, 1.49, z] as [number, number, number],
+  [4.9, 1.49, z] as [number, number, number],
+]);
