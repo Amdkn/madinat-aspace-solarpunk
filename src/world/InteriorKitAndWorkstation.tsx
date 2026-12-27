@@ -10,6 +10,7 @@ import { ContactShadowDisc } from './ContactShadowDisc';
 import { createPillBadgeTexture, SHARED_MATERIALS, toonMat } from './ShadersAndMaterials';
 import { useAgentScreenTexture, useBoardTexture } from './screens/useLiveScreens';
 
+useGLTF.preload('/models/workstation.glb');
 useGLTF.preload('/models/desk_props.glb');
 useGLTF.preload('/models/lounge.glb');
 useGLTF.preload('/models/kitchen.glb');
@@ -216,6 +217,19 @@ export const CubeFarmWorkstation: React.FC<{
 }) => {
   const { scene: propsScene } = useGLTF('/models/desk_props.glb');
   const { scene: plantsScene } = useGLTF('/models/plants.glb');
+  const { scene: stationScene } = useGLTF('/models/workstation.glb');
+  // Desk and chair from scripts/blender/build_workstation.py: one geometry per material, in the component's frame.
+  const kit = useMemo(() => {
+    const geo = (n: string) => (stationScene.getObjectByName(n) as THREE.Mesh | undefined)?.geometry;
+    return {
+      deskWood: geo('Desk_Wood'),
+      deskPanel: geo('Desk_Panel'),
+      deskSteel: geo('Desk_Steel'),
+      chairFabric: geo('Chair_Fabric'),
+      chairSteel: geo('Chair_Steel'),
+      chairInk: geo('Chair_Ink'),
+    };
+  }, [stationScene]);
 
   const { mugObj, booksObj, succObj, kbTex } = useMemo(() => {
     const mug = cloneAndPaintPiece(propsScene, 'mug', DESK_PROP_PALETTE, {
@@ -243,26 +257,12 @@ export const CubeFarmWorkstation: React.FC<{
 
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      {/* Open Honey-Oak Tabletop + Ink Outlines + Modesty Panel + 4 Steel Legs */}
-      <mesh position={[0, 0.74, 0]} castShadow receiveShadow material={deskWood}>
-        <boxGeometry args={[2.1, 0.065, 1.0]} />
+      {/* Honey-oak desk on steel sled legs (Blender model): tabletop, modesty panel and edge band, legs and tray */}
+      <mesh geometry={kit.deskWood} castShadow receiveShadow material={deskWood}>
         <Outlines thickness={0.015} color={INK} />
       </mesh>
-      <mesh position={[0, 0.54, -0.44]} castShadow material={deskPanel}>
-        <boxGeometry args={[1.82, 0.34, 0.03]} />
-        <Outlines thickness={0.012} color={INK} />
-      </mesh>
-      {[
-        [-0.94, -0.41],
-        [0.94, -0.41],
-        [-0.94, 0.41],
-        [0.94, 0.41],
-      ].map(([lx, lz], i) => (
-        <mesh key={i} position={[lx, 0.365, lz]} castShadow material={steelMat}>
-          <cylinderGeometry args={[0.034, 0.025, 0.73, 10]} />
-          <Outlines thickness={0.01} color={INK} />
-        </mesh>
-      ))}
+      <mesh geometry={kit.deskPanel} castShadow material={deskPanel} />
+      <mesh geometry={kit.deskSteel} castShadow material={steelMat} />
 
       {/* Framed Beveled Desktop Monitor + Stand + Clickable Live Terminal Screen */}
       <group
@@ -339,38 +339,15 @@ export const CubeFarmWorkstation: React.FC<{
         <primitive object={succObj} />
       </group>
 
-      {/* Ergonomic 5-Star Swivel Chair with Ink Outlines + Contact Shadow */}
+      {/* Swivel chair + contact shadow */}
       <group position={[0, 0, 0.76]}>
         <ContactShadowDisc position={[0, 0.015, -0.35]} radius={0.95} scaleZ={1.25} opacity={0.75} />
-        {[0, 1, 2, 3, 4].map((i) => {
-          const a = (i / 5) * Math.PI * 2;
-          return (
-            <group key={i} rotation={[0, a, 0]}>
-              <mesh position={[0, 0.055, 0.14]} rotation={[0.08, 0, 0]} material={steelMat}>
-                <boxGeometry args={[0.045, 0.035, 0.28]} />
-              </mesh>
-              <mesh position={[0, 0.028, 0.25]} rotation={[0, 0, Math.PI / 2]} material={toonMat(INK)}>
-                <cylinderGeometry args={[0.028, 0.028, 0.03, 10]} />
-              </mesh>
-            </group>
-          );
-        })}
-        <mesh position={[0, 0.24, 0]} material={steelMat}>
-          <cylinderGeometry args={[0.038, 0.038, 0.36, 10]} />
-        </mesh>
-        <mesh position={[0, 0.45, 0]} castShadow material={chairMat}>
-          <boxGeometry args={[0.56, 0.08, 0.52]} />
+        {/* Swivel chair (Blender model): seat and backrest in the agent's colour, steel base, ink casters and pads */}
+        <mesh geometry={kit.chairFabric} castShadow material={chairMat}>
           <Outlines thickness={0.013} color={INK} />
         </mesh>
-        <mesh position={[0, 0.76, 0.24]} rotation={[-0.12, 0, 0]} castShadow material={chairMat}>
-          <boxGeometry args={[0.52, 0.52, 0.075]} />
-          <Outlines thickness={0.013} color={INK} />
-        </mesh>
-        {[-0.29, 0.29].map((ax, i) => (
-          <mesh key={i} position={[ax, 0.59, 0.02]} material={steelMat}>
-            <boxGeometry args={[0.05, 0.04, 0.34]} />
-          </mesh>
-        ))}
+        <mesh geometry={kit.chairSteel} material={steelMat} />
+        <mesh geometry={kit.chairInk} material={toonMat(INK)} />
 
         {/* Articulated Cel-Shaded Agent Seated Cleanly on Chair */}
         <group position={[0, 0, 0.02]} visible={!away}>

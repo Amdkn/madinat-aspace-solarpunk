@@ -26,7 +26,11 @@ régénérer, pas pour jouer (les GLB sont versionnés dans `public/models/`).
 |---|---|---|---|
 | Supercar solaire « Al-Mansur GT » (carrosserie lissée, verrière, toit solaire courbe, bandeaux lumineux, jantes turbine dorées) | `build_supercar.py` | Les 16 voitures : 14 du trafic de l'Anneau 3, la voiture garée au sud et le rover | 2 880 sommets (avant : 288) |
 | Lanterne solaire « Fanous » (socle de marbre, colonne cannelée, lanterne hexagonale aux vitres éclairées, dôme doré, deux feuilles solaires) | `build_lantern.py` | 40 lanternes sur le terre-plein du boulevard, carrefours des 4 avenues dégagés ; le joueur ne les traverse pas | 730 sommets |
+| Poste de travail : bureau (plateau arrondi, pieds traîneau en acier, voile de fond, goulotte) et fauteuil (piètement 5 branches à roulettes, assise et dossier galbés, accoudoirs) | `build_workstation.py` | Tous les postes des pavillons et le bureau du CEO ; l'écran vivant, le clavier et les objets restent ceux du composant | 6 objets par poste au lieu d'environ 21 |
 | Mêmes lanternes, réduites (0,62), sur les parapets des 4 ponts | `strip_materials.py` retire les anciennes lampes (bâton + boîte) de `gate_and_bridge.glb` | 40 lanternes, 10 par pont, aux places des anciennes lampes | 560 faces retirées du pont |
+
+Formes provisoires retirées de la scène par le poste de travail : 557 boîtes et cylindres (anneau 2 : boîtes 504 → 317,
+cylindres 289 → 119). Avec les postes, la mesure reste au même niveau (1 365 à 1 459 appels sur 3 passages).
 
 Fluidité, mesurée sur la vue de départ (`node scripts/perf-scan.mjs`, 3 passages chacun, la mesure varie d'environ
 ±100 d'un passage à l'autre) : environ 1 420 appels de dessin, contre environ 1 405 sur master, donc au même niveau.
@@ -45,6 +49,16 @@ Triangles : 2,06 M contre 1,76 M. Pour y arriver :
 ![Pont avant](modeles-3d/pont-avant.jpg)
 ![Pont après](modeles-3d/pont-apres.jpg)
 ![Pont sud après](modeles-3d/pont-sud-apres.jpg)
+![Poste Blender](modeles-3d/poste-blender.jpg)
+![Pavillon avant](modeles-3d/pavillon-avant.jpg)
+![Pavillon après](modeles-3d/pavillon-apres.jpg)
+
+Au passage, deux textes inventés par la version Gemini ont été remplacés : la 2ᵉ ligne de Mission Control
+(« 578 HOLONS · BRIDGE 11ms · SOC2 ») affiche les vrais chiffres de l'orchestrateur, ou « aucun agent branché (simulé) » ;
+et le panneau d'un poste en mode simulé ne prétend plus avoir « exécuté » les directives (« [200 OK] »).
+
+![Mission Control avant](modeles-3d/mission-control-avant.jpg)
+![Mission Control après](modeles-3d/mission-control-apres.jpg)
 
 ## Régénérer
 
@@ -54,6 +68,7 @@ Avec Blender 4.2 installé :
 blender -b -P scripts/blender/build_supercar.py -- /tmp/supercar.glb
 blender -b -P scripts/blender/replace_in_glb.py -- public/models/vehicles_and_flora.glb /tmp/supercar.glb Supercar Wheel_FL Wheel_FR Wheel_RL Wheel_RR
 blender -b -P scripts/blender/build_lantern.py -- public/models/solar_lantern.glb
+blender -b -P scripts/blender/build_workstation.py -- public/models/workstation.glb
 blender -b -P scripts/blender/strip_materials.py -- public/models/gate_and_bridge.glb CardinalBridge DarkMetal HeadlightGlow
 blender -b -P scripts/blender/render_preview.py -- public/models/solar_lantern.glb /tmp/lanterne.png
 ```

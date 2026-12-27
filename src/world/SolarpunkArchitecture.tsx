@@ -10,6 +10,7 @@ import {
   SolarDepartment,
 } from '../data/madinatOntology';
 import { useWorldStore } from '../store/useWorldStore';
+import { useOrchestrator } from '../orchestrator/useOrchestrator';
 import {
   applySolarpunkMaterials,
   createEmeraldWaterMaterial,
@@ -359,9 +360,7 @@ const CentralBaytAlHikmaDome: React.FC = () => {
         <Text font={MADINAT_FONT} position={[0, 3.08, -3.38]} fontSize={0.3} maxWidth={9.4} color="#fde68a" anchorX="center">
           BAYT AL-HIKMA · MISSION CONTROL (A0 AMADEUS × SUMMERS)
         </Text>
-        <Text font={MADINAT_FONT} position={[0, 2.22, -3.38]} fontSize={0.21} maxWidth={9.4} color="#5eead4" anchorX="center">
-          578 HOLONS · 8 PAVILLONS APPLE PARK × BAGDAD · BRIDGE 11ms · SOC2
-        </Text>
+        <MissionControlLiveLine />
 
         <CubeFarmWorkstation
           position={[0, 0, WORLD_LAYOUT.CEO_STATION.deskOffsetZ]}
@@ -712,6 +711,26 @@ const ExteriorRdPortalWall: React.FC = () => {
         </group>
       ))}
     </group>
+  );
+};
+
+/** Mission Control's second line: the orchestrator's real counts, or an honest "simulated" line without one. */
+const MissionControlLiveLine: React.FC = () => {
+  const snap = useOrchestrator((st) => st.snapshot);
+  const live = Boolean(snap && snap.source !== 'simulated');
+  const line =
+    snap && live
+      ? [
+          `${snap.agents.filter((a) => a.status === 'working').length} AGENTS AU TRAVAIL`,
+          `${snap.floors.reduce((n, f) => n + f.openPulls, 0)} PR OUVERTES`,
+          `${snap.floors.length} ÉTAGES`,
+          '$' + snap.agents.reduce((n, a) => n + a.costUsd, 0).toFixed(2),
+        ].join(' · ')
+      : '8 PAVILLONS · AUCUN AGENT BRANCHÉ (SIMULÉ)';
+  return (
+    <Text font={MADINAT_FONT} position={[0, 2.22, -3.38]} fontSize={0.21} maxWidth={9.4} color={live ? '#5eead4' : '#94a3b8'} anchorX="center">
+      {line}
+    </Text>
   );
 };
 

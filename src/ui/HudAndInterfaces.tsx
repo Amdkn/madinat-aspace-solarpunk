@@ -1027,11 +1027,11 @@ export const World3DHudOverlay: React.FC = () => {
                   lineHeight: 1.55,
                 }}
               >
-                <div style={{ color: '#38bdf8' }}>● {shortName.toLowerCase()}@madinat-forge — Bridge 11ms · SOC2</div>
+                <div style={{ color: '#94a3b8' }}>● {shortName.toLowerCase()} — simulé : aucun agent branché, rien n'est envoyé</div>
                 <div style={{ color: '#e2e8f0', marginTop: 6 }}>Tâche active : {ws.stream.task}</div>
                 {logs.map((entry, li) => (
                   <div key={li} style={{ color: '#34d399', marginTop: 6 }}>
-                    → Directive S0 exécutée : « {entry} » [200 OK]
+                    → Directive notée (simulation, non envoyée) : « {entry} »
                   </div>
                 ))}
               </div>
@@ -1072,7 +1072,7 @@ export const World3DHudOverlay: React.FC = () => {
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  Exécuter →
+                  Noter (simulé) →
                 </button>
               </form>
 

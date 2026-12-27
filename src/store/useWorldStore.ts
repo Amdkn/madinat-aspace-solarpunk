@@ -552,7 +552,7 @@ export const useWorldStore = create<WorldState>((set, get) => ({
   ceoMessages: [
     {
       sender: 'ceo',
-      text: 'Bonjour Amadou (S0). La Cité tourne à 104 940 ops/sec. 3 dossiers d’Escrow attendent ton visa et un Drone Fantôme rôde sur le Boulevard Solaire.',
+      text: 'Bonjour Amadou (S0). 3 dossiers d’Escrow attendent ton visa et un Drone Fantôme rôde sur le Boulevard Solaire.',
       time: '16:45',
     },
   ],
