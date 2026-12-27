@@ -4,3 +4,7 @@ public/city_source.glb
 *.log
 .madinat-home/
 .env
+
+# local Blender python module (scripts/blender)
+.bl/
+__pycache__/
