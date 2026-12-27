@@ -28,6 +28,7 @@ régénérer, pas pour jouer (les GLB sont versionnés dans `public/models/`).
 | Lanterne solaire « Fanous » (socle de marbre, colonne cannelée, lanterne hexagonale aux vitres éclairées, dôme doré, deux feuilles solaires) | `build_lantern.py` | 40 lanternes sur le terre-plein du boulevard, carrefours des 4 avenues dégagés ; le joueur ne les traverse pas | 730 sommets |
 | Poste de travail : bureau (plateau arrondi, pieds traîneau en acier, voile de fond, goulotte) et fauteuil (piètement 5 branches à roulettes, assise et dossier galbés, accoudoirs) | `build_workstation.py` | Tous les postes des pavillons et le bureau du CEO ; l'écran vivant, le clavier et les objets restent ceux du composant | 6 objets par poste au lieu d'environ 21 |
 | Tramway solaire à lévitation (coque profilée à deux nez, bandeau vitré sombre, filet doré, toit solaire, patin magnétique lumineux) | `build_tram.py` | Le tram qui fait le tour du boulevard, à la place de la boîte de marbre et de sa dalle solaire | 7 798 sommets |
+| Abra solaire du lagon (coque galbée à étrave relevée, pont et bancs en cèdre, plat-bord doré, petite cabine vitrée, auvent solaire courbe sur 4 mâts dorés) | `build_boat.py` + `replace_in_glb.py` | Les bateaux du lagon, à la place de la coque à facettes et de son toit plat | 1 360 sommets (avant : 161) |
 | Mêmes lanternes, réduites (0,62), sur les parapets des 4 ponts | `strip_materials.py` retire les anciennes lampes (bâton + boîte) de `gate_and_bridge.glb` | 40 lanternes, 10 par pont, aux places des anciennes lampes | 560 faces retirées du pont |
 
 Formes provisoires retirées de la scène par le poste de travail : 557 boîtes et cylindres (anneau 2 : boîtes 504 → 317,
@@ -62,6 +63,11 @@ et le panneau d'un poste en mode simulé ne prétend plus avoir « exécuté » 
 ![Tram Blender](modeles-3d/tram-blender.jpg)
 ![Tram après](modeles-3d/tram-apres.jpg)
 
+![Bateau avant](modeles-3d/bateau-avant.jpg)
+![Bateau Blender](modeles-3d/bateau-blender.jpg)
+![Bateau après](modeles-3d/bateau-apres.jpg)
+![Bateau après, de profil](modeles-3d/bateau-apres-profil.jpg)
+
 ![Mission Control avant](modeles-3d/mission-control-avant.jpg)
 ![Mission Control après](modeles-3d/mission-control-apres.jpg)
 
@@ -75,6 +81,8 @@ blender -b -P scripts/blender/replace_in_glb.py -- public/models/vehicles_and_fl
 blender -b -P scripts/blender/build_lantern.py -- public/models/solar_lantern.glb
 blender -b -P scripts/blender/build_workstation.py -- public/models/workstation.glb
 blender -b -P scripts/blender/build_tram.py -- public/models/solar_tram.glb
+blender -b -P scripts/blender/build_boat.py -- /tmp/boat.glb
+blender -b -P scripts/blender/replace_in_glb.py -- public/models/vehicles_and_flora.glb /tmp/boat.glb Boat
 blender -b -P scripts/blender/strip_materials.py -- public/models/gate_and_bridge.glb CardinalBridge DarkMetal HeadlightGlow
 blender -b -P scripts/blender/render_preview.py -- public/models/solar_lantern.glb /tmp/lanterne.png
 ```
@@ -86,8 +94,19 @@ python3.11 -m venv .bl && .bl/bin/pip install bpy==4.2.0
 .bl/bin/python scripts/blender/build_lantern.py public/models/solar_lantern.glb
 ```
 
+## Piège : les faces à une seule face
+
+Blender affiche les deux côtés de chaque face ; le jeu (three.js) n'en dessine qu'un. Une face tournée vers
+l'intérieur est invisible en jeu alors que le rendu Blender semble parfait (c'est arrivé à la coque du bateau). Le
+rendu de contrôle a donc un mode qui montre ce que voit le jeu :
+
+```bash
+blender -b -P scripts/blender/render_preview.py -- modele.glb apercu.png --cull
+```
+
 ## Prochains modèles (même méthode)
 
 - les passants et les agents (aujourd'hui des boîtes articulées) : un personnage avec squelette, à partir de la
   chaîne déjà présente dans `src/characters/b3Technician.ts` ;
-- l'eVTOL et le bateau de `vehicles_and_flora.glb`.
+- l'eVTOL de `vehicles_and_flora.glb` ;
+- le gong et le salon de recrutement du dôme, encore en cylindres.

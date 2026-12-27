@@ -1,6 +1,6 @@
 """Render a GLB to a PNG turntable sheet (4 views) with Cycles on the CPU, for checking an asset headless.
 
-Run: blender -b -P scripts/blender/render_preview.py -- in.glb out.png [object names…]
+Run: blender -b -P scripts/blender/render_preview.py -- in.glb out.png [object names…] [--cull]\n--cull makes back faces transparent, as the game draws single-sided materials.
 """
 import math
 import sys
@@ -9,6 +9,8 @@ import bpy
 from mathutils import Vector
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
+cull = '--cull' in argv  # back faces see-through: what three.js shows with single-sided materials
+argv = [a for a in argv if a != '--cull']
 src, out, only = argv[0], argv[1], set(argv[2:])
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -27,6 +29,22 @@ scene.render.engine = 'CYCLES'
 scene.cycles.device = 'CPU'
 scene.cycles.samples = 24
 scene.cycles.use_denoising = False
+if cull:
+    # Back faces become fully transparent (Geometry.Backfacing mixes in a Transparent BSDF), as with three.js'
+    # single-sided materials. Workbench's culling needs EGL, which a headless container may lack.
+    for m in bpy.data.materials:
+        if not m.use_nodes:
+            continue
+        nt = m.node_tree
+        outp = next((n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL'), None)
+        if not outp or not outp.inputs['Surface'].links:
+            continue
+        shader = outp.inputs['Surface'].links[0].from_socket
+        geo, mix, clear = nt.nodes.new('ShaderNodeNewGeometry'), nt.nodes.new('ShaderNodeMixShader'), nt.nodes.new('ShaderNodeBsdfTransparent')
+        nt.links.new(geo.outputs['Backfacing'], mix.inputs['Fac'])
+        nt.links.new(shader, mix.inputs[1])
+        nt.links.new(clear.outputs['BSDF'], mix.inputs[2])
+        nt.links.new(mix.outputs['Shader'], outp.inputs['Surface'])
 scene.render.resolution_x, scene.render.resolution_y = 640, 400
 scene.render.film_transparent = False
 scene.world = bpy.data.worlds.new('w')
