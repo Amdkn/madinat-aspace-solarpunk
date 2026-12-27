@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MARKETPLACE_BLUEPRINTS, SOLAR_DEPARTMENTS } from '../data/madinatOntology';
 import type { VehicleInstance } from '../store/useWorldStore';
+import { LANTERN_ANGLES, LANTERN_PLINTH_R, LANTERN_RING_R } from './lanternLayout';
 import { WORLD_LAYOUT } from './worldLayout';
 
 // Single source of truth for studio interior furniture & plant coordinates (shared between meshes & collision!)
@@ -395,6 +396,13 @@ export function resolveExteriorCollisions(
         const deg = ((a * 180) / Math.PI) % 90;
         if (deg < 6 || deg > 84) continue;
         [x, z] = collideCircleCircle(x, z, radius, Math.cos(a) * 79, Math.sin(a) * 79, 0.52);
+      }
+    }
+
+    // 8b. Boulevard solar lanterns on the median
+    if (Math.abs(rLag - LANTERN_RING_R) < LANTERN_PLINTH_R + radius + 0.5) {
+      for (const a of LANTERN_ANGLES) {
+        [x, z] = collideCircleCircle(x, z, radius, Math.cos(a) * LANTERN_RING_R, Math.sin(a) * LANTERN_RING_R, LANTERN_PLINTH_R);
       }
     }
 

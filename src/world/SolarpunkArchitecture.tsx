@@ -17,6 +17,7 @@ import {
   SHARED_MATERIALS,
 } from './ShadersAndMaterials';
 import { LIVE_TRAFFIC_CARS } from './CollisionEngine';
+import { BoulevardLanterns } from './BoulevardLanterns';
 import { ContactShadowDisc } from './ContactShadowDisc';
 import { PortfolioDistrict } from './PortfolioDistrict';
 import { RemoteVisitors } from './RemoteVisitors';
@@ -959,6 +960,9 @@ const OuterCrownBoulevardAndVillas: React.FC = () => {
         <ringGeometry args={[118.8, 121.4, 96]} />
         <meshStandardMaterial color="#10a398" roughness={0.1} metalness={0.3} />
       </mesh>
+
+      {/* Solar lanterns on the median and the bridge parapets (Blender model, scripts/blender/build_lantern.py) */}
+      <BoulevardLanterns />
 
       {/* Autonomous Two-Way Forward-Facing Sculpted Supercar Traffic on Ring 3 */}
       <group>
